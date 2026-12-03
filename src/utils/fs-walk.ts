@@ -28,6 +28,7 @@ const IGNORED_DIRS = new Set([
   "venv",
   "target",
   ".tmp-clones",
+  "vulnerable-target",
 ]);
 
 const BINARY_EXTENSIONS = new Set([
@@ -38,6 +39,8 @@ const BINARY_EXTENSIONS = new Set([
   ".woff", ".woff2", ".ttf", ".eot", ".pyc", ".class", ".jar",
   ".sqlite", ".db", ".lockb",
 ]);
+
+const LOCKFILES = new Set(["package-lock.json", "yarn.lock", "pnpm-lock.yaml"]);
 
 const LANGUAGE_MAP: Record<string, string> = {
   ".ts": "TypeScript",
@@ -73,16 +76,15 @@ export function detectLanguage(filePath: string): string {
   const base = path.basename(filePath).toLowerCase();
   if (base === "dockerfile") return "Dockerfile";
   if (base.startsWith(".env")) return "Env";
-  const ext = path.extname(base);
-  return LANGUAGE_MAP[ext] || "Other";
+  return LANGUAGE_MAP[path.extname(base)] || "Other";
 }
 
 function parseGitignoreSimple(rootDir: string): string[] {
   const giPath = path.join(rootDir, ".gitignore");
   if (!fs.existsSync(giPath)) return [];
   try {
-    const raw = fs.readFileSync(giPath, "utf8");
-    return raw
+    return fs
+      .readFileSync(giPath, "utf8")
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith("#") && !l.startsWith("!"));
@@ -94,11 +96,9 @@ function parseGitignoreSimple(rootDir: string): string[] {
 function matchesIgnoreEntry(relPosix: string, patterns: string[]): boolean {
   for (const raw of patterns) {
     const clean = raw.replace(/^\/+|\/+$/g, "");
-    if (!clean || clean.startsWith(".env")) continue; // sempre inspeciona .env se existir no alvo
+    if (!clean || clean.startsWith(".env")) continue;
     if (clean.includes("*")) {
-      const escaped = clean
-        .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-        .replace(/\*/g, ".*");
+      const escaped = clean.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
       if (new RegExp(`(^|/)${escaped}($|/)`).test(relPosix)) return true;
     } else if (relPosix === clean || relPosix.startsWith(`${clean}/`)) {
       return true;
@@ -115,19 +115,45 @@ function hasNullBytes(buf: Buffer): boolean {
   return false;
 }
 
+function readEligibleFile(
+  fullPath: string,
+  relPosix: string,
+  entryName: string,
+  maxFileSizeBytes: number
+): ScannedFile | null {
+  const ext = path.extname(entryName).toLowerCase();
+  if (BINARY_EXTENSIONS.has(ext) || LOCKFILES.has(entryName)) return null;
+
+  try {
+    const fstat = fs.statSync(fullPath);
+    if (fstat.size === 0 || fstat.size > maxFileSizeBytes) return null;
+
+    const buf = fs.readFileSync(fullPath);
+    if (hasNullBytes(buf)) return null;
+
+    const content = buf.toString("utf8");
+    return {
+      absPath: fullPath,
+      relPath: relPosix,
+      ext,
+      language: detectLanguage(entryName),
+      sizeBytes: fstat.size,
+      content,
+      lines: content.split(/\r?\n/),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function collectProjectFiles(
   rootDir: string,
   maxFileSizeBytes = 1_500_000,
   includeTests = true
 ): ScannedFile[] {
   const resolvedRoot = path.resolve(rootDir);
-  if (!fs.existsSync(resolvedRoot)) {
-    throw new Error(`Diretorio alvo nao encontrado: ${resolvedRoot}`);
-  }
-
-  const stat = fs.statSync(resolvedRoot);
-  if (!stat.isDirectory()) {
-    throw new Error(`O caminho informado nao e um diretorio: ${resolvedRoot}`);
+  if (!fs.existsSync(resolvedRoot) || !fs.statSync(resolvedRoot).isDirectory()) {
+    throw new Error(`Diretorio alvo invalido ou nao encontrado: ${resolvedRoot}`);
   }
 
   const ignorePatterns = parseGitignoreSimple(resolvedRoot);
@@ -145,53 +171,19 @@ export function collectProjectFiles(
       if (entry.isSymbolicLink()) continue;
 
       const full = path.resolve(currentDir, entry.name);
-      // Garante confinamento estrito dentro da raiz analisada
-      if (!full.startsWith(resolvedRoot + path.sep) && full !== resolvedRoot) {
-        continue;
-      }
+      if (!full.startsWith(resolvedRoot + path.sep)) continue;
 
       const relPosix = path.relative(resolvedRoot, full).split(path.sep).join("/");
+      if (matchesIgnoreEntry(relPosix, ignorePatterns)) continue;
 
       if (entry.isDirectory()) {
         if (IGNORED_DIRS.has(entry.name)) continue;
         if (!includeTests && /^(test|tests|__tests__|fixtures)$/i.test(entry.name)) continue;
-        if (matchesIgnoreEntry(relPosix, ignorePatterns)) continue;
         walk(full);
-        continue;
-      }
-
-      if (!entry.isFile()) continue;
-
-      const ext = path.extname(entry.name).toLowerCase();
-      if (BINARY_EXTENSIONS.has(ext)) continue;
-      if (entry.name === "package-lock.json" || entry.name === "yarn.lock" || entry.name === "pnpm-lock.yaml") {
-        // Lockfiles sao lidos separadamente apenas pelo analisador de dependencias
-        continue;
-      }
-      if (!includeTests && /\.(test|spec)\.[jt]sx?$/i.test(entry.name)) continue;
-      if (matchesIgnoreEntry(relPosix, ignorePatterns)) continue;
-
-      try {
-        const fstat = fs.statSync(full);
-        if (fstat.size === 0 || fstat.size > maxFileSizeBytes) continue;
-
-        const buf = fs.readFileSync(full);
-        if (hasNullBytes(buf)) continue;
-
-        const content = buf.toString("utf8");
-        const lines = content.split(/\r?\n/);
-
-        results.push({
-          absPath: full,
-          relPath: relPosix,
-          ext,
-          language: detectLanguage(entry.name),
-          sizeBytes: fstat.size,
-          content,
-          lines,
-        });
-      } catch {
-        // Ignora arquivos sem permissao de leitura
+      } else if (entry.isFile()) {
+        if (!includeTests && /\.(test|spec)\.[jt]sx?$/i.test(entry.name)) continue;
+        const scanned = readEligibleFile(full, relPosix, entry.name, maxFileSizeBytes);
+        if (scanned) results.push(scanned);
       }
     }
   }

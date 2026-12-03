@@ -4,7 +4,8 @@ import { ScannedFile } from "../../utils/fs-walk";
 import { createFindingId, extractSnippet } from "../../utils/text";
 
 const SQL_VERB_RE = /\b(SELECT|INSERT|UPDATE|DELETE|DROP|ALTER|UNION|FROM|WHERE)\b/i;
-const SECRET_IDENT_RE = /(?:token|secret|hmac|signature|apikey|api_key|webhook_secret)/i;
+const SECRET_VAR_RE =
+  /\b(?:token|authToken|accessToken|clientToken|secret|apiSecret|webhookSharedSecret|webhookSecret|hmac|signature|apiKey|api_key)\b/;
 const RANDOM_SEC_IDENT_RE = /(?:token|secret|otp|pin|salt|nonce|session|csrf|password|key)/i;
 const USER_INPUT_RE = /\b(?:req\.(?:body|query|params)|request\.(?:body|query|params)|searchParams\.get)\b/;
 
@@ -113,11 +114,14 @@ function inspectDatabaseAndShellCalls(
     });
   }
 
-  const isRegexExec = Boolean(callee.obj && /RegExp|pattern|re|regex|sig/i.test(callee.obj));
+  const isRegexReceiver =
+    (ts.isPropertyAccessExpression(node.expression) &&
+      ts.isRegularExpressionLiteral(node.expression.expression)) ||
+    Boolean(callee.obj && /RegExp|pattern|re|regex|sig|_RE\b/i.test(callee.obj));
+
   if (
     (callee.prop === "exec" || callee.prop === "execSync") &&
-    !isRegexExec &&
-    !ts.isRegularExpressionLiteral(node.expression) &&
+    !isRegexReceiver &&
     (isDynamicExpr(firstArg) || ts.isIdentifier(firstArg))
   ) {
     emitFinding(ctx, node, {
@@ -254,13 +258,18 @@ function inspectBinaryExpressions(ctx: AstContext, node: ts.BinaryExpression): v
 
   const leftTxt = node.left.getText(ctx.sf);
   const rightTxt = node.right.getText(ctx.sf);
-  const isTrivial = (n: ts.Expression, t: string) =>
-    (ts.isStringLiteral(n) && n.text === "") || t === "null" || t === "undefined" || n.kind === ts.SyntaxKind.NullKeyword;
+  const isLiteralOrEnum = (n: ts.Expression, t: string) =>
+    ts.isStringLiteralLike(n) ||
+    ts.isNumericLiteral(n) ||
+    t === "null" ||
+    t === "undefined" ||
+    t.includes("SyntaxKind.") ||
+    n.kind === ts.SyntaxKind.NullKeyword;
 
   if (
-    !isTrivial(node.left, leftTxt) &&
-    !isTrivial(node.right, rightTxt) &&
-    (SECRET_IDENT_RE.test(leftTxt) || SECRET_IDENT_RE.test(rightTxt)) &&
+    !isLiteralOrEnum(node.left, leftTxt) &&
+    !isLiteralOrEnum(node.right, rightTxt) &&
+    (SECRET_VAR_RE.test(leftTxt) || SECRET_VAR_RE.test(rightTxt)) &&
     !leftTxt.includes("length") &&
     !rightTxt.includes("length") &&
     !leftTxt.includes("typeof")

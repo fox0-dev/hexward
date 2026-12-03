@@ -97,52 +97,115 @@ const PLACEHOLDER_RE =
 
 function isTemplateFile(relPath: string): boolean {
   const base = path.basename(relPath).toLowerCase();
-  return (
-    base.endsWith(".example") ||
-    base.endsWith(".sample") ||
-    base.endsWith(".template") ||
-    base === ".env.example" ||
-    base === ".env.sample"
-  );
+  return /\.(?:example|sample|template)$/.test(base);
 }
 
 function isLikelyPlaceholder(val: string): boolean {
   const trimmed = val.trim();
-  if (!trimmed) return true;
-  if (PLACEHOLDER_RE.test(trimmed)) return true;
+  if (!trimmed || PLACEHOLDER_RE.test(trimmed)) return true;
   if (/^(?:password|secret|admin|12345678|postgres|chamados_pass)$/i.test(trimmed)) return true;
   if (trimmed.includes("process.env") || trimmed.includes("os.environ") || trimmed.includes("${")) return true;
-  if (/^[a-z_]+$/i.test(trimmed)) return true; // identificadores simples sem entropia real
-  return false;
+  return /^[a-z_]+$/i.test(trimmed);
 }
 
 function buildSecretDiff(rawLine: string, secretLiteral: string, envName: string, language: string): string {
-  const replacement =
-    language === "Python"
-      ? `os.environ.get("${envName}", "")`
-      : language === "Env"
-        ? ""
-        : `process.env.${envName}`;
-
-  const cleanBefore = rawLine;
-  let cleanAfter = rawLine;
   if (language === "Env") {
     const eqIdx = rawLine.indexOf("=");
-    cleanAfter = eqIdx > 0 ? `${rawLine.slice(0, eqIdx + 1)}` : rawLine;
-  } else {
-    // Substitui tanto o literal com aspas quanto sem aspas se encontrado
-    for (const q of ['"', "'", "`"]) {
-      if (rawLine.includes(`${q}${secretLiteral}${q}`)) {
-        cleanAfter = rawLine.replace(`${q}${secretLiteral}${q}`, replacement);
-        break;
-      }
-    }
-    if (cleanAfter === rawLine) {
-      cleanAfter = rawLine.replace(secretLiteral, replacement);
-    }
+    const cleanAfter = eqIdx > 0 ? rawLine.slice(0, eqIdx + 1) : rawLine;
+    return `- ${rawLine}\n+ ${cleanAfter}`;
   }
 
-  return [`- ${cleanBefore}`, `+ ${cleanAfter}`].join("\n");
+  const replacement = language === "Python" ? `os.environ.get("${envName}", "")` : `process.env.${envName}`;
+  for (const q of ['"', "'", "`"]) {
+    const quoted = `${q}${secretLiteral}${q}`;
+    if (rawLine.includes(quoted)) {
+      return `- ${rawLine}\n+ ${rawLine.replace(quoted, replacement)}`;
+    }
+  }
+  return `- ${rawLine}\n+ ${rawLine.replace(secretLiteral, replacement)}`;
+}
+
+function matchKnownSignature(file: ScannedFile, line: string, lineNumber: number): Finding | null {
+  for (const sig of SIGNATURES) {
+    const match = sig.pattern.exec(line);
+    if (!match) continue;
+
+    const captured = match[1] || match[0];
+    const credentialPart = sig.ruleId === "SEC-010" && match[2] ? match[2] : captured;
+
+    if (isLikelyPlaceholder(credentialPart)) continue;
+    if (sig.minEntropy && shannonEntropy(credentialPart) < sig.minEntropy) continue;
+
+    return {
+      id: createFindingId(sig.ruleId, file.relPath, lineNumber, captured.slice(0, 8)),
+      ruleId: sig.ruleId,
+      title: sig.title,
+      description: `Valor sensivel detectado (${maskSecretValue(credentialPart)}) em codigo-fonte ou configuracao.`,
+      severity: sig.severity,
+      category: "secrets",
+      cwe: "CWE-798",
+      owasp: "A07:2021 - Identification and Authentication Failures",
+      file: file.relPath,
+      line: lineNumber,
+      snippet: extractSnippet(file.lines, lineNumber),
+      recommendation: `Remova o valor literal, rotacione a credencial e injete via variavel de ambiente (${sig.envHint}).`,
+      suggestedPatch: buildSecretDiff(line, captured, sig.envHint, file.language),
+      confidence: "high",
+    };
+  }
+  return null;
+}
+
+function matchHighEntropyAssignment(file: ScannedFile, line: string, lineNumber: number): Finding | null {
+  const genericMatch = GENERIC_ASSIGNMENT_RE.exec(line);
+  if (!genericMatch) return null;
+
+  const varName = genericMatch[1];
+  const candidate = genericMatch[3];
+  if (isLikelyPlaceholder(candidate) || /\s/.test(candidate)) return null;
+
+  const entropy = shannonEntropy(candidate);
+  const hasMixed = /[a-z]/.test(candidate) && /[A-Z0-9]/.test(candidate) && candidate.length >= 16;
+  if (entropy < 3.75 || !hasMixed) return null;
+
+  const envKey = varName.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toUpperCase();
+  return {
+    id: createFindingId("SEC-011", file.relPath, lineNumber, varName),
+    ruleId: "SEC-011",
+    title: `Segredo de alta entropia atribuido a '${varName}'`,
+    description: `Literal com entropia de Shannon elevada (${entropy.toFixed(2)} bits/char, valor: ${maskSecretValue(candidate)}) atribuido a identificador sensivel.`,
+    severity: "high",
+    category: "secrets",
+    cwe: "CWE-798",
+    owasp: "A02:2021 - Cryptographic Failures",
+    file: file.relPath,
+    line: lineNumber,
+    snippet: extractSnippet(file.lines, lineNumber),
+    recommendation: `Substitua o segredo hardcoded por variavel de ambiente (${envKey}).`,
+    suggestedPatch: buildSecretDiff(line, candidate, envKey, file.language),
+    confidence: entropy >= 4.2 ? "high" : "medium",
+  };
+}
+
+function checkDotEnvFile(file: ScannedFile): Finding | null {
+  const base = path.basename(file.relPath).toLowerCase();
+  if (base !== ".env" && base !== ".env.production" && base !== ".env.local") return null;
+
+  return {
+    id: createFindingId("SEC-ENV-FILE", file.relPath, 1),
+    ruleId: "SEC-000",
+    title: `Arquivo de ambiente sensivel (${path.basename(file.relPath)}) presente na arvore do projeto`,
+    description: "Arquivos .env contem credenciais de execucao e nao devem ser versionados.",
+    severity: "high",
+    category: "secrets",
+    cwe: "CWE-540",
+    owasp: "A05:2021 - Security Misconfiguration",
+    file: file.relPath,
+    line: 1,
+    snippet: extractSnippet(file.lines, 1, Math.min(3, file.lines.length), 0),
+    recommendation: "Adicione `.env` e `.env.*` ao `.gitignore` e mantenha apenas `.env.example`.",
+    confidence: "high",
+  };
 }
 
 export function analyzeSecrets(files: ScannedFile[]): Finding[] {
@@ -151,107 +214,21 @@ export function analyzeSecrets(files: ScannedFile[]): Finding[] {
   for (const file of files) {
     if (isTemplateFile(file.relPath)) continue;
 
-    // Alerta especifico se um arquivo .env real estiver presente no diretorio de codigo
-    const baseName = path.basename(file.relPath).toLowerCase();
-    if (baseName === ".env" || baseName === ".env.production" || baseName === ".env.local") {
-      findings.push({
-        id: createFindingId("SEC-ENV-FILE", file.relPath, 1),
-        ruleId: "SEC-000",
-        title: `Arquivo de ambiente sensivel (${path.basename(file.relPath)}) presente na arvore do projeto`,
-        description:
-          "Arquivos .env contem credenciais de execucao e nunca devem ser distribuidos junto ao repositorio. Garanta que esteja listado no .gitignore e remova do indice Git se ja tiver sido rastreado.",
-        severity: "high",
-        category: "secrets",
-        cwe: "CWE-540",
-        owasp: "A05:2021 - Security Misconfiguration",
-        file: file.relPath,
-        line: 1,
-        snippet: extractSnippet(file.lines, 1, Math.min(3, file.lines.length), 0),
-        recommendation:
-          "Adicione `.env` e `.env.*` ao `.gitignore`, mantenha apenas um `.env.example` com valores vazios e rotacione as chaves caso ja tenham sido publicadas.",
-        confidence: "high",
-      });
-    }
+    const envFinding = checkDotEnvFile(file);
+    if (envFinding) findings.push(envFinding);
 
     for (let idx = 0; idx < file.lines.length; idx++) {
       const line = file.lines[idx];
-      const lineNumber = idx + 1;
+      if (!line || line.length > 1000 || line.includes("hexward-ignore")) continue;
 
-      if (!line || line.length > 1000) continue;
-      if (line.includes("hexward-ignore")) continue;
-
-      let matchedSpecific = false;
-
-      for (const sig of SIGNATURES) {
-        const match = sig.pattern.exec(line);
-        if (!match) continue;
-
-        const captured = match[1] || match[0];
-        // Para URIs de banco, avalia a senha capturada no grupo 2
-        const credentialPart = sig.ruleId === "SEC-010" && match[2] ? match[2] : captured;
-
-        if (isLikelyPlaceholder(credentialPart)) continue;
-        if (sig.minEntropy && shannonEntropy(credentialPart) < sig.minEntropy) continue;
-
-        matchedSpecific = true;
-        findings.push({
-          id: createFindingId(sig.ruleId, file.relPath, lineNumber, captured.slice(0, 8)),
-          ruleId: sig.ruleId,
-          title: sig.title,
-          description: `Valor sensivel detectado (${maskSecretValue(credentialPart)}) em codigo-fonte ou configuracao. Credenciais estaticas permitem comprometimento imediato caso o repositorio vaze ou seja tornado publico.`,
-          severity: sig.severity,
-          category: "secrets",
-          cwe: "CWE-798",
-          owasp: "A07:2021 - Identification and Authentication Failures",
-          file: file.relPath,
-          line: lineNumber,
-          snippet: extractSnippet(file.lines, lineNumber),
-          recommendation: `Remova o valor literal do codigo, revogue/rotacione a credencial no provedor de origem e injete via variavel de ambiente (${sig.envHint}).`,
-          suggestedPatch: buildSecretDiff(line, captured, sig.envHint, file.language),
-          confidence: "high",
-        });
-        break;
+      const known = matchKnownSignature(file, line, idx + 1);
+      if (known) {
+        findings.push(known);
+        continue;
       }
 
-      if (matchedSpecific) continue;
-
-      // Deteccao generica combinando nome de identificador sensivel + entropia de Shannon
-      const genericMatch = GENERIC_ASSIGNMENT_RE.exec(line);
-      if (genericMatch) {
-        const varName = genericMatch[1];
-        const secretCandidate = genericMatch[3];
-        if (isLikelyPlaceholder(secretCandidate)) continue;
-        if (/\s/.test(secretCandidate)) continue; // frases/mensagens de erro nao sao tokens
-
-        const entropy = shannonEntropy(secretCandidate);
-        const hasMixedCharset =
-          /[a-z]/.test(secretCandidate) &&
-          /[A-Z0-9]/.test(secretCandidate) &&
-          secretCandidate.length >= 16;
-
-        if (entropy >= 3.75 && hasMixedCharset) {
-          const envKey = varName
-            .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-            .toUpperCase();
-
-          findings.push({
-            id: createFindingId("SEC-011", file.relPath, lineNumber, varName),
-            ruleId: "SEC-011",
-            title: `Segredo de alta entropia atribuido a '${varName}'`,
-            description: `Literal com entropia de Shannon elevada (${entropy.toFixed(2)} bits/char, valor mascarado: ${maskSecretValue(secretCandidate)}) atribuido diretamente a variavel sensivel.`,
-            severity: "high",
-            category: "secrets",
-            cwe: "CWE-798",
-            owasp: "A02:2021 - Cryptographic Failures",
-            file: file.relPath,
-            line: lineNumber,
-            snippet: extractSnippet(file.lines, lineNumber),
-            recommendation: `Substitua o segredo hardcoded por leitura de variavel de ambiente (${envKey}) ou cofre de segredos.`,
-            suggestedPatch: buildSecretDiff(line, secretCandidate, envKey, file.language),
-            confidence: entropy >= 4.2 ? "high" : "medium",
-          });
-        }
-      }
+      const entropyMatch = matchHighEntropyAssignment(file, line, idx + 1);
+      if (entropyMatch) findings.push(entropyMatch);
     }
   }
 

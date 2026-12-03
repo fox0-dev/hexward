@@ -3,7 +3,7 @@ import { DuplicateBlock, Finding } from "../types";
 import { ScannedFile } from "../utils/fs-walk";
 import { createFindingId, extractSnippet } from "../utils/text";
 
-const WINDOW_SIZE = 12;
+const WINDOW_SIZE = 10;
 const TARGET_LANGUAGES = new Set([
   "JavaScript",
   "TypeScript",
