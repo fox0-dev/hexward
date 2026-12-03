@@ -1,0 +1,40 @@
+{
+  "name": "hexward",
+  "version": "1.0.0",
+  "description": "Auditor estatico de seguranca (SAST), segredos, dependencias e qualidade arquitetural com suporte a IA",
+  "license": "MIT",
+  "author": "Fox0 <https://github.com/fox0-dev>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fox0-dev/hexward.git"
+  },
+  "bin": {
+    "hexward": "./dist/cli/index.js"
+  },
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build --silent && node dist/cli/index.js serve",
+    "scan": "npm run build --silent && node dist/cli/index.js scan",
+    "self-check": "npm run build --silent && node dist/cli/index.js scan . --fail-on medium",
+    "test": "npm run build --silent && node --test dist/tests/*.test.js"
+  },
+  "keywords": [
+    "security",
+    "sast",
+    "secret-scanner",
+    "code-quality",
+    "owasp",
+    "sarif",
+    "appsec",
+    "static-analysis"
+  ],
+  "dependencies": {
+    "typescript": "^5.7.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.19"
+  }
+}
