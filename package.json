@@ -19,7 +19,7 @@
     "start": "npm run build --silent && node dist/cli/index.js serve",
     "scan": "npm run build --silent && node dist/cli/index.js scan",
     "self-check": "npm run build --silent && node dist/cli/index.js scan . --fail-on low",
-    "test": "npm run build --silent && node --test dist/tests"
+    "test": "npm run build --silent && node --test dist/tests/analyzers.test.js dist/tests/server.test.js"
   },
   "keywords": [
     "security",
