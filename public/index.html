@@ -1,175 +1,152 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>hexward - Auditoria Estatica de Seguranca e Arquitetura</title>
-  <link rel="stylesheet" href="/css/base.css">
-  <link rel="stylesheet" href="/css/components.css">
-  <link rel="stylesheet" href="/css/inspector.css">
+  <title>hexward · AppSec &amp; Architecture Workbench</title>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/workbench.css">
+  <link rel="stylesheet" href="/css/overview.css">
+  <link rel="stylesheet" href="/css/views.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-brand">
-      <span class="brand-mark">hx</span>
-      <span class="brand-name">hexward</span>
-      <span class="brand-version" id="meta-version">v1.0.0</span>
-    </div>
-
-    <nav class="mode-tabs" role="tablist" aria-label="Modo de analise">
-      <button type="button" class="mode-tab active" data-mode="local">Diretorio Local</button>
-      <button type="button" class="mode-tab" data-mode="github">Repositorio GitHub</button>
-      <button type="button" class="mode-tab" data-mode="demo">Alvo Demo</button>
-      <button type="button" class="mode-tab" data-mode="self">Auto-Auditoria</button>
-    </nav>
-
-    <div class="topbar-actions">
-      <button type="button" class="btn btn-ghost" id="btn-open-ai">Provedor IA</button>
-      <a class="btn btn-ghost" href="https://github.com/fox0-dev/hexward" target="_blank" rel="noopener noreferrer">GitHub</a>
-    </div>
-  </header>
-
-  <section class="scanbar">
-    <form id="scan-form" class="scan-form">
-      <div class="scan-input-wrap">
-        <span class="scan-prefix" id="scan-prefix">PATH</span>
-        <input
-          type="text"
-          id="scan-target-input"
-          class="scan-input"
-          placeholder="Caminho da pasta local (ex.: C:\Projetos\minha-api)"
-          autocomplete="off"
-          spellcheck="false"
-        >
-      </div>
-      <label class="checkbox-inline" title="Desativa consulta de vulnerabilidades na API OSV.dev">
-        <input type="checkbox" id="scan-offline-check">
-        <span>Modo offline</span>
-      </label>
-      <button type="submit" class="btn btn-primary" id="btn-run-scan">Executar Analise</button>
-    </form>
-    <div id="status-banner" class="status-banner hidden" role="alert"></div>
-  </section>
-
-  <main class="container">
-    <section id="empty-state" class="empty-state">
-      <div class="empty-card">
-        <h1>Inspecao estatica de seguranca, segredos e qualidade arquitetural</h1>
-        <p>
-          Analise codigo-fonte local ou repositorios publicos do GitHub via AST, entropia de Shannon,
-          deteccao de blocos duplicados e consulta de vulnerabilidades OSV.
-        </p>
-        <div class="empty-actions">
-          <button type="button" class="btn btn-primary" id="btn-quick-demo">Testar Alvo Vulneravel (Demo)</button>
-          <button type="button" class="btn btn-secondary" id="btn-quick-self">Auditar o Proprio Hexward</button>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-cluster">
+          <span id="brand-logo-slot"></span>
+          <span class="brand-title">hexward</span>
         </div>
-        <div class="shortcut-hints">
-          <span><kbd>/</kbd> Filtrar resultados</span>
-          <span><kbd>J</kbd> / <kbd>K</kbd> Navegar entre achados</span>
-          <span><kbd>Esc</kbd> Fechar modal</span>
-        </div>
-      </div>
-    </section>
-
-    <section id="report-workspace" class="report-workspace hidden">
-      <div id="summary-strip" class="summary-strip"></div>
-
-      <div class="workspace-toolbar">
-        <div class="subview-tabs">
-          <button type="button" class="subview-tab active" data-view="findings">
-            Achados <span class="tab-count" id="count-findings">0</span>
-          </button>
-          <button type="button" class="subview-tab" data-view="hotspots">
-            Complexidade &amp; Arquivos <span class="tab-count" id="count-hotspots">0</span>
-          </button>
-          <button type="button" class="subview-tab" data-view="duplicates">
-            Duplicacoes <span class="tab-count" id="count-duplicates">0</span>
-          </button>
-          <button type="button" class="subview-tab" data-view="vulns">
-            Pacotes OSV <span class="tab-count" id="count-vulns">0</span>
-          </button>
-        </div>
-
-        <div class="export-group">
-          <button type="button" class="btn btn-ghost btn-sm" data-export="sarif">Exportar SARIF</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-export="md">Exportar Markdown</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-export="json">Exportar JSON</button>
-        </div>
+        <span class="brand-ver" id="brand-version">v1.0.0</span>
       </div>
 
-      <div id="findings-layout" class="split-layout">
-        <aside class="list-pane">
-          <div class="filter-bar">
-            <input
-              type="search"
-              id="filter-search"
-              class="filter-input"
-              placeholder="Filtrar por arquivo, regra, CWE ou titulo (/)"
-            >
-            <select id="filter-category" class="filter-select" aria-label="Filtrar categoria">
-              <option value="all">Todas categorias</option>
-              <option value="sast">SAST / OWASP</option>
-              <option value="secrets">Segredos</option>
-              <option value="architecture">Arquitetura</option>
-              <option value="duplication">Duplicacao</option>
-              <option value="dependencies">Dependencias</option>
-            </select>
+      <div class="sidebar-section">
+        <div class="sidebar-heading">Espacos de Analise</div>
+        <nav id="sidebar-nav" class="nav-list" aria-label="Navegacao principal"></nav>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-heading">Sessoes Recentes</div>
+      </div>
+      <div id="history-list" class="history-wrap"></div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="nav-btn" id="btn-ai-settings">
+          <span class="nav-btn-left">Motor LLM / Ollama</span>
+          <span class="nav-pill">Config</span>
+        </button>
+        <button type="button" class="nav-btn" id="btn-theme-toggle">
+          <span class="nav-btn-left">Alternar Tema</span>
+          <span class="nav-pill">UI</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="command-header">
+        <form id="scan-form" class="target-bar">
+          <div class="mode-switch" role="tablist">
+            <button type="button" class="mode-pill active" data-mode="local">Local</button>
+            <button type="button" class="mode-pill" data-mode="github">GitHub</button>
+            <button type="button" class="mode-pill" data-mode="demo">Sandbox</button>
+            <button type="button" class="mode-pill" data-mode="self">Self</button>
           </div>
-          <div id="findings-list" class="findings-list"></div>
-        </aside>
 
-        <article id="finding-detail" class="detail-pane"></article>
+          <div class="omnibox">
+            <span class="omnibox-tag" id="omnibox-tag">LOCAL</span>
+            <input
+              type="text"
+              id="omnibox-input"
+              class="omnibox-input"
+              placeholder="Caminho da pasta local ou URL do GitHub"
+              autocomplete="off"
+              spellcheck="false"
+            >
+          </div>
+
+          <label class="btn btn-ghost btn-sm" title="Ignora consulta remota na API OSV.dev">
+            <input type="checkbox" id="offline-check">
+            <span>Offline</span>
+          </label>
+
+          <button type="submit" class="btn btn-primary" id="btn-run-scan">Analisar</button>
+        </form>
+
+        <div class="header-right">
+          <div id="export-actions" class="header-right hidden">
+            <button type="button" class="btn btn-ghost btn-sm" data-export="sarif">SARIF</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-export="md">Markdown</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-export="json">JSON</button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-palette-trigger">
+            <span>Comandos</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
+        </div>
+      </header>
+
+      <div id="scan-progress" class="scan-progress-line hidden"></div>
+
+      <main class="workspace-scroll">
+        <div id="alert-strip" class="alert-strip hidden" role="alert"></div>
+        <div id="workspace-stage"></div>
+      </main>
+    </div>
+  </div>
+
+  <div id="palette-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Paleta de comandos">
+    <div class="modal-dialog">
+      <input
+        type="search"
+        id="palette-input"
+        class="palette-input"
+        placeholder="Digite um comando, visao ou nome de arquivo..."
+        autocomplete="off"
+      >
+      <div id="palette-list" class="palette-list"></div>
+    </div>
+  </div>
+
+  <div id="ai-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ai-dialog-title">
+    <div class="modal-dialog">
+      <div class="pane-toolbar">
+        <div class="tag-row">
+          <strong id="ai-dialog-title">Remediacao Assistida (Ollama / OpenAI / Gemini)</strong>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-ai-close">Fechar</button>
+        </div>
       </div>
-
-      <div id="table-layout" class="table-pane hidden"></div>
-    </section>
-  </main>
-
-  <div id="ai-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="ai-modal-title">Configuracao de Remediacao Assistida (LLM)</h2>
-        <button type="button" class="btn-icon" id="btn-close-ai" aria-label="Fechar">x</button>
-      </div>
-      <p class="modal-desc">
-        Opcional. Sem provedor configurado, o hexward utiliza patches deterministicos locais.
-        Para uso gratuito e privado na sua maquina, selecione Ollama.
-      </p>
-      <form id="ai-config-form" class="modal-form">
-        <label class="field-label">
+      <form id="ai-form" class="form-stack">
+        <label class="form-field">
           <span>Provedor</span>
-          <select id="ai-provider" class="filter-select">
-            <option value="none">Desativado (Regras Deterministicas Locais)</option>
+          <select id="ai-provider" class="select-ctrl">
+            <option value="none">Desativado (Patches Deterministicos Offline)</option>
             <option value="ollama">Ollama Local (127.0.0.1:11434)</option>
             <option value="openai">OpenAI / Compativel</option>
             <option value="gemini">Google Gemini</option>
           </select>
         </label>
-
-        <label class="field-label">
+        <label class="form-field">
           <span>Modelo</span>
-          <input type="text" id="ai-model" class="filter-input" placeholder="Ex.: qwen2.5-coder:7b ou gpt-4o-mini">
-          <small class="field-hint" id="ollama-detected-hint"></small>
+          <input type="text" id="ai-model" class="input-ctrl" placeholder="Ex.: qwen2.5-coder:7b ou gpt-4o-mini">
+          <small id="ollama-hint" class="mono text-ok"></small>
         </label>
-
-        <label class="field-label">
-          <span>Endpoint Base (opcional)</span>
-          <input type="text" id="ai-baseurl" class="filter-input" placeholder="Padrao do provedor selecionado">
+        <label class="form-field">
+          <span>Endpoint Customizado (opcional)</span>
+          <input type="text" id="ai-baseurl" class="input-ctrl" placeholder="Padrao do provedor">
         </label>
-
-        <label class="field-label">
-          <span>API Key (armazenada apenas em sessionStorage desta aba)</span>
-          <input type="password" id="ai-apikey" class="filter-input" placeholder="Opcional para Ollama local" autocomplete="off">
+        <label class="form-field">
+          <span>API Key (mantida apenas no sessionStorage desta aba)</span>
+          <input type="password" id="ai-apikey" class="input-ctrl" autocomplete="off">
         </label>
-
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost" id="btn-cancel-ai">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Salvar Configuracao</button>
+        <div class="tag-row">
+          <span></span>
+          <button type="submit" class="btn btn-primary">Salvar Preferencias</button>
         </div>
       </form>
     </div>
   </div>
 
+  <div id="toast-stack" class="toast-stack"></div>
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>

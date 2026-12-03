@@ -1,59 +1,83 @@
-import { fetchServerMeta, loadAiConfig, requestRemediationApi, runScanApi, saveAiConfig } from "./api.js";
-import { renderFindingDetail } from "./render-detail.js";
 import {
-  renderDuplicatesTable,
-  renderFindingsList,
-  renderHotspotsTable,
-  renderSummaryStrip,
-  renderVulnerabilitiesTable,
-} from "./render-list.js";
+  fetchCachedReport,
+  fetchHistory,
+  fetchServerMeta,
+  loadAiConfig,
+  loadTheme,
+  loadTriageMap,
+  requestRemediationApi,
+  runScanApi,
+  saveAiConfig,
+  saveTheme,
+  saveTriageStatus,
+} from "./api.js";
+import { clearNode, el, showToast } from "./dom.js";
+import { icon } from "./icons.js";
+import { renderCommandPalette } from "./palette.js";
+import { renderArchitectureView, renderDependenciesView } from "./view-arch-deps.js";
+import { renderCodeExplorerView } from "./view-explorer.js";
+import { renderFindingsWorkbench } from "./view-findings.js";
+import { renderLaunchpad, renderOverviewDashboard } from "./view-overview.js";
 
 const state = {
+  theme: loadTheme(),
   mode: "local",
   meta: null,
   report: null,
-  activeView: "findings",
+  history: [],
+  activeNav: "overview",
   severityFilter: "all",
   categoryFilter: "all",
+  groupBy: "none",
+  diffMode: "split",
+  depFilter: "all",
   searchQuery: "",
   selectedFindingId: null,
+  simulatedFixed: new Set(),
+  triageMap: loadTriageMap(),
   remediationCache: new Map(),
+  explorer: { selectedFile: null, fileFilter: "", highlightLine: null },
 };
 
-const dom = {
+const refs = {
+  brandLogoSlot: document.getElementById("brand-logo-slot"),
+  navContainer: document.getElementById("sidebar-nav"),
+  historyList: document.getElementById("history-list"),
   scanForm: document.getElementById("scan-form"),
-  scanPrefix: document.getElementById("scan-prefix"),
-  scanInput: document.getElementById("scan-target-input"),
-  offlineCheck: document.getElementById("scan-offline-check"),
+  omniboxTag: document.getElementById("omnibox-tag"),
+  omniboxInput: document.getElementById("omnibox-input"),
+  offlineCheck: document.getElementById("offline-check"),
   runBtn: document.getElementById("btn-run-scan"),
-  banner: document.getElementById("status-banner"),
-  emptyState: document.getElementById("empty-state"),
-  workspace: document.getElementById("report-workspace"),
-  summaryStrip: document.getElementById("summary-strip"),
-  findingsLayout: document.getElementById("findings-layout"),
-  tableLayout: document.getElementById("table-layout"),
-  findingsList: document.getElementById("findings-list"),
-  findingDetail: document.getElementById("finding-detail"),
-  filterSearch: document.getElementById("filter-search"),
-  filterCategory: document.getElementById("filter-category"),
+  progressLine: document.getElementById("scan-progress"),
+  alertStrip: document.getElementById("alert-strip"),
+  stage: document.getElementById("workspace-stage"),
+  exportGroup: document.getElementById("export-actions"),
   aiModal: document.getElementById("ai-modal"),
-  aiForm: document.getElementById("ai-config-form"),
+  aiForm: document.getElementById("ai-form"),
+  paletteModal: document.getElementById("palette-modal"),
+  paletteInput: document.getElementById("palette-input"),
+  paletteList: document.getElementById("palette-list"),
 };
 
-function showError(msg) {
+function applyTheme(theme) {
+  state.theme = theme;
+  document.documentElement.setAttribute("data-theme", theme);
+  saveTheme(theme);
+}
+
+function setAlert(msg) {
   if (!msg) {
-    dom.banner.classList.add("hidden");
-    dom.banner.textContent = "";
+    refs.alertStrip.classList.add("hidden");
+    refs.alertStrip.textContent = "";
     return;
   }
-  dom.banner.textContent = msg;
-  dom.banner.classList.remove("hidden");
+  refs.alertStrip.textContent = msg;
+  refs.alertStrip.classList.remove("hidden");
 }
 
 function getFilteredFindings() {
   if (!state.report) return [];
   const q = state.searchQuery.trim().toLowerCase();
-
   return state.report.findings.filter((f) => {
     if (state.severityFilter !== "all" && f.severity !== state.severityFilter) return false;
     if (state.categoryFilter !== "all" && f.category !== state.categoryFilter) return false;
@@ -62,159 +86,280 @@ function getFilteredFindings() {
       f.title.toLowerCase().includes(q) ||
       f.file.toLowerCase().includes(q) ||
       f.ruleId.toLowerCase().includes(q) ||
-      (f.cwe && f.cwe.toLowerCase().includes(q))
+      Boolean(f.cwe && f.cwe.toLowerCase().includes(q))
     );
   });
 }
 
-function syncView() {
-  if (!state.report) return;
+function renderSidebar() {
+  clearNode(refs.navContainer);
+  const hasReport = Boolean(state.report);
+  const items = [
+    { id: "overview", label: "Visao Executiva", ic: "overview", count: hasReport ? state.report.score.grade : null },
+    { id: "findings", label: "Vulnerabilidades", ic: "shield", count: hasReport ? state.report.findings.length : null },
+    { id: "explorer", label: "Explorador de Codigo", ic: "code", count: hasReport ? state.report.filesIndex.length : null },
+    { id: "architecture", label: "Arquitetura & Clones", ic: "layers", count: hasReport ? state.report.duplicates.length : null },
+    { id: "dependencies", label: "Supply-Chain & OSV", ic: "package", count: hasReport ? state.report.packages.length : null },
+  ];
 
-  dom.emptyState.classList.add("hidden");
-  dom.workspace.classList.remove("hidden");
+  for (const item of items) {
+    const btn = el(
+      "button",
+      {
+        type: "button",
+        className: `nav-btn${state.activeNav === item.id ? " active" : ""}`,
+        disabled: !hasReport && item.id !== "overview",
+        onClick: () => {
+          state.activeNav = item.id;
+          renderAll();
+        },
+      },
+      el("span", { className: "nav-btn-left" }, icon(item.ic, 15), item.label),
+      item.count !== null ? el("span", { className: "nav-pill" }, String(item.count)) : null
+    );
+    refs.navContainer.appendChild(btn);
+  }
 
-  document.getElementById("count-findings").textContent = String(state.report.findings.length);
-  document.getElementById("count-hotspots").textContent = String(state.report.hotspots.length);
-  document.getElementById("count-duplicates").textContent = String(state.report.duplicates.length);
-  document.getElementById("count-vulns").textContent = String(state.report.vulnerabilities.length);
+  clearNode(refs.historyList);
+  for (const h of state.history) {
+    refs.historyList.appendChild(
+      el(
+        "button",
+        {
+          type: "button",
+          className: `history-item${state.report?.scanId === h.scanId ? " active" : ""}`,
+          onClick: async () => {
+            try {
+              state.report = await fetchCachedReport(h.scanId);
+              state.selectedFindingId = state.report.findings[0]?.id || null;
+              renderAll();
+            } catch (err) {
+              setAlert(err instanceof Error ? err.message : "Sessao expirada.");
+            }
+          },
+        },
+        el("span", { className: "history-name" }, h.targetName),
+        el("span", { className: "history-grade" }, `${h.score} ${h.grade}`)
+      )
+    );
+  }
+}
 
-  renderSummaryStrip(dom.summaryStrip, state.report, state.severityFilter, (sev) => {
-    state.severityFilter = sev;
-    state.activeView = "findings";
-    updateSubviewTabs();
-    syncView();
-  });
+function renderStage() {
+  refs.exportGroup.classList.toggle("hidden", !state.report);
 
-  if (state.activeView !== "findings") {
-    dom.findingsLayout.classList.add("hidden");
-    dom.tableLayout.classList.remove("hidden");
-    if (state.activeView === "hotspots") renderHotspotsTable(dom.tableLayout, state.report.hotspots);
-    else if (state.activeView === "duplicates") renderDuplicatesTable(dom.tableLayout, state.report.duplicates);
-    else renderVulnerabilitiesTable(dom.tableLayout, state.report.vulnerabilities);
+  if (!state.report) {
+    renderLaunchpad(refs.stage, {
+      onRunDemo: () => { setMode("demo"); void triggerScan(); },
+      onRunSelf: () => { setMode("self"); void triggerScan(); },
+      onFocusMode: (m) => { setMode(m); refs.omniboxInput.focus(); },
+      onOpenPalette: openPalette,
+      onOpenAi: openAiModal,
+    });
     return;
   }
 
-  dom.findingsLayout.classList.remove("hidden");
-  dom.tableLayout.classList.add("hidden");
-
-  const filtered = getFilteredFindings();
-  if (!filtered.some((f) => f.id === state.selectedFindingId)) {
-    state.selectedFindingId = filtered[0]?.id || null;
+  if (state.activeNav === "overview") {
+    renderOverviewDashboard(refs.stage, state.report, state.simulatedFixed, {
+      onJumpSeverity: (sev) => {
+        state.severityFilter = sev;
+        state.activeNav = "findings";
+        renderAll();
+      },
+      onToggleSimulate: (id) => {
+        if (state.simulatedFixed.has(id)) state.simulatedFixed.delete(id);
+        else state.simulatedFixed.add(id);
+        renderStage();
+      },
+      onOpenFile: (file) => {
+        state.explorer.selectedFile = file;
+        state.explorer.highlightLine = null;
+        state.activeNav = "explorer";
+        renderAll();
+      },
+    });
+    return;
   }
 
-  renderFindingsList(dom.findingsList, filtered, state.selectedFindingId, (id) => {
-    state.selectedFindingId = id;
-    syncView();
-  });
+  if (state.activeNav === "findings") {
+    const filtered = getFilteredFindings();
+    if (!filtered.some((f) => f.id === state.selectedFindingId)) {
+      state.selectedFindingId = filtered[0]?.id || null;
+    }
 
-  const activeFinding = filtered.find((f) => f.id === state.selectedFindingId) || null;
-  renderFindingDetail(dom.findingDetail, activeFinding, state.remediationCache, handleAiRemediation);
+    renderFindingsWorkbench(refs.stage, filtered, state, {
+      onSearch: (val) => { state.searchQuery = val; renderStage(); },
+      onSetSeverity: (sev) => { state.severityFilter = sev; renderStage(); },
+      onSetCategory: (cat) => { state.categoryFilter = cat; renderStage(); },
+      onSetGroupBy: (grp) => { state.groupBy = grp; renderStage(); },
+      onSetDiffMode: (m) => { state.diffMode = m; renderStage(); },
+      onSelectFinding: (id) => { state.selectedFindingId = id; renderStage(); },
+      onChangeTriage: (id, status) => {
+        saveTriageStatus(id, status);
+        state.triageMap = loadTriageMap();
+        if (status === "mitigated") state.simulatedFixed.add(id);
+        else state.simulatedFixed.delete(id);
+        showToast("Status de triagem atualizado.");
+        renderStage();
+      },
+      onOpenInExplorer: (file, line) => {
+        state.explorer.selectedFile = file;
+        state.explorer.highlightLine = line;
+        state.activeNav = "explorer";
+        renderAll();
+      },
+      onRequestAi: async (findingId) => {
+        try {
+          const res = await requestRemediationApi(state.report.scanId, findingId, loadAiConfig() || undefined);
+          state.remediationCache.set(findingId, res);
+          showToast(res.source === "ai" ? `Patch sintetizado via ${res.model}.` : "Patch de referencia gerado.");
+        } catch (err) {
+          setAlert(err instanceof Error ? err.message : "Falha na geracao do patch.");
+        }
+        renderStage();
+      },
+    });
+    return;
+  }
+
+  if (state.activeNav === "explorer") {
+    void renderCodeExplorerView(refs.stage, state.report, state.explorer, {
+      onFilterTree: (val) => { state.explorer.fileFilter = val; renderStage(); },
+      onSelectFile: (file) => { state.explorer.selectedFile = file; state.explorer.highlightLine = null; renderStage(); },
+      onJumpFinding: (findingId) => {
+        state.selectedFindingId = findingId;
+        state.severityFilter = "all";
+        state.categoryFilter = "all";
+        state.activeNav = "findings";
+        renderAll();
+      },
+    });
+    return;
+  }
+
+  if (state.activeNav === "architecture") {
+    renderArchitectureView(refs.stage, state.report, (file) => {
+      state.explorer.selectedFile = file;
+      state.activeNav = "explorer";
+      renderAll();
+    });
+    return;
+  }
+
+  renderDependenciesView(refs.stage, state.report, state.depFilter, (flt) => {
+    state.depFilter = flt;
+    renderStage();
+  });
 }
 
-function setScanMode(mode) {
+function renderAll() {
+  renderSidebar();
+  renderStage();
+}
+
+function setMode(mode) {
   state.mode = mode;
-  document.querySelectorAll(".mode-tab").forEach((btn) => {
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-mode") === mode);
   });
 
-  dom.scanInput.disabled = mode === "demo" || mode === "self";
+  refs.omniboxInput.disabled = mode === "demo" || mode === "self";
   if (mode === "github") {
-    dom.scanPrefix.textContent = "GIT";
-    dom.scanInput.value = "";
-    dom.scanInput.placeholder = "https://github.com/usuario/repositorio";
+    refs.omniboxTag.textContent = "GITHUB";
+    refs.omniboxInput.value = "";
+    refs.omniboxInput.placeholder = "https://github.com/usuario/repositorio";
   } else if (mode === "demo") {
-    dom.scanPrefix.textContent = "DEMO";
-    dom.scanInput.value = "examples/vulnerable-target (sandbox embutido)";
+    refs.omniboxTag.textContent = "SANDBOX";
+    refs.omniboxInput.value = "examples/vulnerable-target";
   } else if (mode === "self") {
-    dom.scanPrefix.textContent = "SELF";
-    dom.scanInput.value = state.meta?.selfPath || ".";
+    refs.omniboxTag.textContent = "SELF";
+    refs.omniboxInput.value = state.meta?.selfPath || ".";
   } else {
-    dom.scanPrefix.textContent = "PATH";
-    dom.scanInput.value = state.meta?.cwd || "";
-    dom.scanInput.placeholder = "Caminho da pasta local";
+    refs.omniboxTag.textContent = "LOCAL";
+    refs.omniboxInput.value = state.meta?.cwd || "";
+    refs.omniboxInput.placeholder = "Caminho absoluto ou relativo do projeto";
   }
 }
 
-async function executeScan() {
-  showError("");
-  dom.runBtn.disabled = true;
-  dom.runBtn.textContent = "Analisando...";
+async function triggerScan() {
+  setAlert("");
+  refs.runBtn.disabled = true;
+  refs.progressLine.classList.remove("hidden");
 
   try {
-    const payload = {
+    const report = await runScanApi({
       mode: state.mode,
-      offline: dom.offlineCheck.checked,
-      targetPath: state.mode === "local" ? dom.scanInput.value : undefined,
-      githubUrl: state.mode === "github" ? dom.scanInput.value : undefined,
-    };
-
-    const report = await runScanApi(payload);
-    state.report = report;
-    state.severityFilter = "all";
-    state.selectedFindingId = report.findings[0]?.id || null;
-    state.remediationCache.clear();
-    syncView();
-  } catch (err) {
-    showError(err instanceof Error ? err.message : "Erro inesperado na analise.");
-  } finally {
-    dom.runBtn.disabled = false;
-    dom.runBtn.textContent = "Executar Analise";
-  }
-}
-
-async function handleAiRemediation(findingId) {
-  if (!state.report) return;
-  try {
-    const cfg = loadAiConfig();
-    const res = await requestRemediationApi(state.report.scanId, findingId, cfg || undefined);
-    state.remediationCache.set(findingId, res);
-    syncView();
-  } catch (err) {
-    showError(err instanceof Error ? err.message : "Falha ao solicitar patch.");
-    syncView();
-  }
-}
-
-function updateSubviewTabs() {
-  document.querySelectorAll(".subview-tab").forEach((tab) => {
-    tab.classList.toggle("active", tab.getAttribute("data-view") === state.activeView);
-  });
-}
-
-function bindKeyboardShortcuts() {
-  document.addEventListener("keydown", (ev) => {
-    const tag = document.activeElement?.tagName;
-    if (ev.key === "Escape") {
-      dom.aiModal.classList.add("hidden");
-      return;
-    }
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-
-    if (ev.key === "/") {
-      ev.preventDefault();
-      dom.filterSearch?.focus();
-    } else if ((ev.key === "j" || ev.key === "k") && state.report && state.activeView === "findings") {
-      const list = getFilteredFindings();
-      if (!list.length) return;
-      const idx = list.findIndex((f) => f.id === state.selectedFindingId);
-      const next = ev.key === "j" ? Math.min(list.length - 1, idx + 1) : Math.max(0, idx - 1);
-      state.selectedFindingId = list[next].id;
-      syncView();
-    }
-  });
-}
-
-function bindEvents() {
-  document.querySelectorAll(".mode-tab").forEach((btn) => {
-    btn.addEventListener("click", () => setScanMode(btn.getAttribute("data-mode") || "local"));
-  });
-
-  document.querySelectorAll(".subview-tab").forEach((tab) => {
-    tab.addEventListener("click", () => {
-      state.activeView = tab.getAttribute("data-view") || "findings";
-      updateSubviewTabs();
-      syncView();
+      offline: refs.offlineCheck.checked,
+      targetPath: state.mode === "local" ? refs.omniboxInput.value : undefined,
+      githubUrl: state.mode === "github" ? refs.omniboxInput.value : undefined,
     });
+
+    state.report = report;
+    state.selectedFindingId = report.findings[0]?.id || null;
+    state.explorer.selectedFile = report.filesIndex[0]?.file || null;
+    state.simulatedFixed.clear();
+    state.remediationCache.clear();
+    state.history = await fetchHistory();
+    showToast(`Analise concluida: ${report.score.overall}/100 (${report.score.grade})`);
+    renderAll();
+  } catch (err) {
+    setAlert(err instanceof Error ? err.message : "Erro ao processar varredura.");
+  } finally {
+    refs.runBtn.disabled = false;
+    refs.progressLine.classList.add("hidden");
+  }
+}
+
+function openAiModal() {
+  const cfg = loadAiConfig();
+  document.getElementById("ai-provider").value = cfg?.provider || "none";
+  document.getElementById("ai-model").value = cfg?.model || "";
+  document.getElementById("ai-baseurl").value = cfg?.baseUrl || "";
+  document.getElementById("ai-apikey").value = cfg?.apiKey || "";
+  refs.aiModal.classList.remove("hidden");
+}
+
+function buildPaletteActions() {
+  const base = [
+    { label: "Executar Sandbox Vulneravel (Demo)", hint: "Scan", run: () => { setMode("demo"); void triggerScan(); } },
+    { label: "Executar Auto-Auditoria do Hexward (100/100)", hint: "Scan", run: () => { setMode("self"); void triggerScan(); } },
+    { label: "Alternar Tema Escuro / Claro", hint: "UI", run: () => applyTheme(state.theme === "dark" ? "light" : "dark") },
+    { label: "Configurar Provedor de IA (Ollama / OpenAI / Gemini)", hint: "LLM", run: openAiModal },
+  ];
+
+  if (state.report) {
+    base.push(
+      { label: "Ir para Visao Executiva", hint: "View", run: () => { state.activeNav = "overview"; renderAll(); } },
+      { label: "Ir para Inspetor de Vulnerabilidades", hint: "View", run: () => { state.activeNav = "findings"; renderAll(); } },
+      { label: "Ir para Explorador de Codigo", hint: "View", run: () => { state.activeNav = "explorer"; renderAll(); } },
+      { label: "Exportar Relatorio SARIF 2.1.0", hint: "SARIF", run: () => { window.location.href = `/api/export/${state.report.scanId}?format=sarif`; } }
+    );
+    for (const f of state.report.filesIndex) {
+      base.push({
+        label: `Abrir arquivo: ${f.file}`,
+        hint: `${f.lines}L`,
+        run: () => { state.explorer.selectedFile = f.file; state.activeNav = "explorer"; renderAll(); },
+      });
+    }
+  }
+  return base;
+}
+
+function openPalette() {
+  refs.paletteInput.value = "";
+  refs.paletteModal.classList.remove("hidden");
+  renderCommandPalette(refs.paletteList, "", buildPaletteActions(), () => refs.paletteModal.classList.add("hidden"));
+  refs.paletteInput.focus();
+}
+
+function bindGlobalListeners() {
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => setMode(btn.getAttribute("data-mode") || "local"));
+  });
+
+  refs.scanForm.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    void triggerScan();
   });
 
   document.querySelectorAll("[data-export]").forEach((btn) => {
@@ -225,45 +370,14 @@ function bindEvents() {
     });
   });
 
-  dom.scanForm.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    void executeScan();
+  document.getElementById("btn-theme-toggle")?.addEventListener("click", () => {
+    applyTheme(state.theme === "dark" ? "light" : "dark");
   });
+  document.getElementById("btn-ai-settings")?.addEventListener("click", openAiModal);
+  document.getElementById("btn-palette-trigger")?.addEventListener("click", openPalette);
+  document.getElementById("btn-ai-close")?.addEventListener("click", () => refs.aiModal.classList.add("hidden"));
 
-  document.getElementById("btn-quick-demo")?.addEventListener("click", () => {
-    setScanMode("demo");
-    void executeScan();
-  });
-
-  document.getElementById("btn-quick-self")?.addEventListener("click", () => {
-    setScanMode("self");
-    void executeScan();
-  });
-
-  dom.filterSearch.addEventListener("input", () => {
-    state.searchQuery = dom.filterSearch.value;
-    syncView();
-  });
-
-  dom.filterCategory.addEventListener("change", () => {
-    state.categoryFilter = dom.filterCategory.value;
-    syncView();
-  });
-
-  document.getElementById("btn-open-ai")?.addEventListener("click", () => {
-    const saved = loadAiConfig();
-    document.getElementById("ai-provider").value = saved?.provider || "none";
-    document.getElementById("ai-model").value = saved?.model || "";
-    document.getElementById("ai-baseurl").value = saved?.baseUrl || "";
-    document.getElementById("ai-apikey").value = saved?.apiKey || "";
-    dom.aiModal.classList.remove("hidden");
-  });
-
-  const closeAi = () => dom.aiModal.classList.add("hidden");
-  document.getElementById("btn-close-ai")?.addEventListener("click", closeAi);
-  document.getElementById("btn-cancel-ai")?.addEventListener("click", closeAi);
-
-  dom.aiForm.addEventListener("submit", (ev) => {
+  refs.aiForm.addEventListener("submit", (ev) => {
     ev.preventDefault();
     saveAiConfig({
       provider: document.getElementById("ai-provider").value,
@@ -271,25 +385,49 @@ function bindEvents() {
       baseUrl: document.getElementById("ai-baseurl").value.trim() || undefined,
       apiKey: document.getElementById("ai-apikey").value.trim() || undefined,
     });
-    closeAi();
+    refs.aiModal.classList.add("hidden");
+    showToast("Configuracao de IA salva nesta sessao.");
   });
 
-  bindKeyboardShortcuts();
+  refs.paletteInput.addEventListener("input", () => {
+    renderCommandPalette(refs.paletteList, refs.paletteInput.value, buildPaletteActions(), () => refs.paletteModal.classList.add("hidden"));
+  });
+
+  refs.paletteModal.addEventListener("click", (ev) => {
+    if (ev.target === refs.paletteModal) refs.paletteModal.classList.add("hidden");
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+      ev.preventDefault();
+      openPalette();
+      return;
+    }
+    if (ev.key === "Escape") {
+      refs.aiModal.classList.add("hidden");
+      refs.paletteModal.classList.add("hidden");
+    }
+  });
 }
 
-async function init() {
-  bindEvents();
+async function bootstrap() {
+  applyTheme(state.theme);
+  refs.brandLogoSlot.appendChild(icon("hexLogo", 22));
+  bindGlobalListeners();
+
   try {
     state.meta = await fetchServerMeta();
-    document.getElementById("meta-version").textContent = `v${state.meta.version}`;
+    state.history = await fetchHistory();
+    document.getElementById("brand-version").textContent = `v${state.meta.version}`;
     if (state.meta.ollamaModels?.length) {
-      document.getElementById("ollama-detected-hint").textContent =
-        `Modelos Ollama detectados localmente: ${state.meta.ollamaModels.join(", ")}`;
+      document.getElementById("ollama-hint").textContent = `Ollama ativo: ${state.meta.ollamaModels.join(", ")}`;
     }
-    setScanMode("local");
   } catch {
-    setScanMode("local");
+    // Continua em modo padrao caso offline
   }
+
+  setMode("local");
+  renderAll();
 }
 
-void init();
+void bootstrap();
