@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 200" width="920" height="200" role="img" aria-label="hexward">
+  <defs>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#151c28" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="accentGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#090b10" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="920" height="200" rx="12" fill="#090b10" stroke="#1e2636" stroke-width="1.5"/>
+  <rect width="920" height="200" rx="12" fill="url(#grid)"/>
+  <rect width="460" height="200" rx="12" fill="url(#accentGlow)"/>
+
+  <g transform="translate(48, 52)">
+    <polygon points="34,4 62,20 62,52 34,68 6,52 6,20" fill="rgba(59,130,246,0.14)" stroke="#3b82f6" stroke-width="2.5"/>
+    <polygon points="34,16 51,26 51,46 34,56 17,46 17,26" fill="none" stroke="#60a5fa" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <circle cx="34" cy="36" r="5" fill="#3b82f6"/>
+  </g>
+
+  <text x="132" y="83" fill="#e8eef7" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="34" font-weight="700" letter-spacing="-0.8">hexward</text>
+  <rect x="292" y="61" width="54" height="22" rx="4" fill="#121722" stroke="#2b364c"/>
+  <text x="319" y="76" text-anchor="middle" fill="#93a1b7" font-family="ui-monospace, Consolas, monospace" font-size="11.5" font-weight="600">v1.0.0</text>
+
+  <text x="132" y="114" fill="#93a1b7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15">
+    Auditoria estatica de seguranca (SAST via AST), entropia de segredos, supply-chain OSV e qualidade arquitetural.
+  </text>
+
+  <g transform="translate(132, 134)" font-family="ui-monospace, Consolas, monospace" font-size="11.5">
+    <rect x="0" y="0" width="118" height="26" rx="5" fill="#121722" stroke="#233047"/>
+    <circle cx="14" cy="13" r="3.5" fill="#3b82f6"/>
+    <text x="25" y="17" fill="#cbd5e1">AST JS/TS + Py</text>
+
+    <rect x="128" y="0" width="140" height="26" rx="5" fill="#121722" stroke="#233047"/>
+    <circle cx="142" cy="13" r="3.5" fill="#f43f5e"/>
+    <text x="153" y="17" fill="#cbd5e1">Shannon Entropy</text>
+
+    <rect x="278" y="0" width="122" height="26" rx="5" fill="#121722" stroke="#233047"/>
+    <circle cx="292" cy="13" r="3.5" fill="#10b981"/>
+    <text x="303" y="17" fill="#cbd5e1">OSV.dev Batch</text>
+
+    <rect x="410" y="0" width="114" height="26" rx="5" fill="#121722" stroke="#233047"/>
+    <circle cx="424" cy="13" r="3.5" fill="#eab308"/>
+    <text x="435" y="17" fill="#cbd5e1">SARIF 2.1.0</text>
+
+    <rect x="534" y="0" width="144" height="26" rx="5" fill="#121722" stroke="#233047"/>
+    <circle cx="548" cy="13" r="3.5" fill="#38bdf8"/>
+    <text x="559" y="17" fill="#cbd5e1">Web Workbench + CLI</text>
+  </g>
+</svg>
