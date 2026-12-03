@@ -32,7 +32,7 @@ const IGNORED_DIRS = new Set([
 ]);
 
 const BINARY_EXTENSIONS = new Set([
-  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".avif",
+  ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".avif",
   ".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg",
   ".pdf", ".zip", ".tar", ".gz", ".7z", ".rar",
   ".exe", ".dll", ".so", ".dylib", ".bin", ".wasm",

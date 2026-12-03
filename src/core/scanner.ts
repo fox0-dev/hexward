@@ -5,8 +5,8 @@ import { analyzeDependencies } from "../analyzers/dependencies";
 import { analyzeDuplication } from "../analyzers/duplication";
 import { analyzeSast } from "../analyzers/sast";
 import { analyzeSecrets } from "../analyzers/secrets";
-import { Category, Finding, ScanOptions, ScanReport, Severity } from "../types";
-import { collectProjectFiles } from "../utils/fs-walk";
+import { Category, FileTreeEntry, Finding, ScanOptions, ScanReport, Severity } from "../types";
+import { collectProjectFiles, ScannedFile } from "../utils/fs-walk";
 import { calculateScore } from "./scoring";
 
 const SEVERITY_ORDER: Record<Severity, number> = {
@@ -17,7 +17,41 @@ const SEVERITY_ORDER: Record<Severity, number> = {
   info: 4,
 };
 
-export async function runProjectScan(options: ScanOptions): Promise<ScanReport> {
+export interface DetailedScanExecution {
+  report: ScanReport;
+  sourceMap: Map<string, { language: string; lines: string[] }>;
+}
+
+function buildFilesIndex(
+  files: ScannedFile[],
+  findings: Finding[],
+  complexityByFile: Map<string, number>
+): FileTreeEntry[] {
+  const fileFindingStats = new Map<string, { count: number; highest?: Severity }>();
+
+  for (const f of findings) {
+    const prev = fileFindingStats.get(f.file) || { count: 0 };
+    prev.count += 1;
+    if (!prev.highest || SEVERITY_ORDER[f.severity] < SEVERITY_ORDER[prev.highest]) {
+      prev.highest = f.severity;
+    }
+    fileFindingStats.set(f.file, prev);
+  }
+
+  return files.map((file) => {
+    const stat = fileFindingStats.get(file.relPath);
+    return {
+      file: file.relPath,
+      language: file.language,
+      lines: file.lines.length,
+      findingsCount: stat?.count || 0,
+      highestSeverity: stat?.highest,
+      maxComplexity: complexityByFile.get(file.relPath) || 1,
+    };
+  });
+}
+
+export async function runProjectScanWithSources(options: ScanOptions): Promise<DetailedScanExecution> {
   const startedAt = Date.now();
   const resolvedPath = path.resolve(options.targetPath);
   const targetName = options.targetLabel || path.basename(resolvedPath) || "projeto";
@@ -46,25 +80,11 @@ export async function runProjectScan(options: ScanOptions): Promise<ScanReport> 
     ...depResult.findings,
   ].sort((a, b) => {
     const diff = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
-    if (diff !== 0) return diff;
-    return a.file.localeCompare(b.file) || a.line - b.line;
+    return diff !== 0 ? diff : a.file.localeCompare(b.file) || a.line - b.line;
   });
 
-  const bySeverity: Record<Severity, number> = {
-    critical: 0,
-    high: 0,
-    medium: 0,
-    low: 0,
-    info: 0,
-  };
-
-  const byCategory: Record<Category, number> = {
-    secrets: 0,
-    sast: 0,
-    architecture: 0,
-    duplication: 0,
-    dependencies: 0,
-  };
+  const bySeverity: Record<Severity, number> = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  const byCategory: Record<Category, number> = { secrets: 0, sast: 0, architecture: 0, duplication: 0, dependencies: 0 };
 
   for (const f of allFindings) {
     bySeverity[f.severity]++;
@@ -73,34 +93,50 @@ export async function runProjectScan(options: ScanOptions): Promise<ScanReport> 
 
   const languages: Record<string, number> = {};
   let totalLines = 0;
+  const sourceMap = new Map<string, { language: string; lines: string[] }>();
+  const complexityMap = new Map<string, number>();
+
+  for (const [rel, metric] of archResult.allMetrics.entries()) {
+    complexityMap.set(rel, metric.maxFunctionComplexity);
+  }
 
   for (const file of files) {
     totalLines += file.lines.length;
     if (file.language !== "Other") {
       languages[file.language] = (languages[file.language] || 0) + file.lines.length;
     }
+    sourceMap.set(file.relPath, {
+      language: file.language,
+      lines: file.lines.slice(0, 2000),
+    });
   }
 
-  const score = calculateScore(allFindings);
-  const durationMs = Math.max(1, Date.now() - startedAt);
-
-  return {
+  const report: ScanReport = {
     scanId: crypto.randomUUID(),
     targetName,
     targetPath: resolvedPath,
     scannedAt: new Date().toISOString(),
-    score,
+    score: calculateScore(allFindings),
     summary: {
       totalFiles: files.length,
       totalLines,
-      durationMs,
+      durationMs: Math.max(1, Date.now() - startedAt),
       bySeverity,
       byCategory,
       languages,
     },
     findings: allFindings,
     hotspots: archResult.metrics,
+    filesIndex: buildFilesIndex(files, allFindings, complexityMap),
     duplicates: dupResult.duplicates,
+    packages: depResult.packages,
     vulnerabilities: depResult.vulnerabilities,
   };
+
+  return { report, sourceMap };
+}
+
+export async function runProjectScan(options: ScanOptions): Promise<ScanReport> {
+  const { report } = await runProjectScanWithSources(options);
+  return report;
 }

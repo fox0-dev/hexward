@@ -1,21 +1,29 @@
 import http from "node:http";
 import path from "node:path";
 import { generateRemediation, probeLocalOllamaModels } from "../ai/remediator";
-import { runProjectScan } from "../core/scanner";
+import { runProjectScanWithSources } from "../core/scanner";
 import { toMarkdownReport, toSarifReport } from "../reporters/sarif";
 import { AiProviderConfig, ScanReport } from "../types";
 import { cloneGitHubRepoShallow } from "../utils/git-clone";
 import { isSameOriginPost, readJsonBody, SECURITY_HEADERS, sendJson, serveStaticAsset } from "./http-helpers";
 
-const reportCache = new Map<string, ScanReport>();
-const MAX_CACHED_REPORTS = 20;
+interface CachedSession {
+  report: ScanReport;
+  sources: Map<string, { language: string; lines: string[] }>;
+}
 
-function storeReport(report: ScanReport): void {
-  if (reportCache.size >= MAX_CACHED_REPORTS) {
-    const oldestKey = reportCache.keys().next().value;
-    if (oldestKey) reportCache.delete(oldestKey);
+const sessionCache = new Map<string, CachedSession>();
+const MAX_CACHED_SESSIONS = 10;
+
+function storeSession(
+  report: ScanReport,
+  sources: Map<string, { language: string; lines: string[] }>
+): void {
+  if (sessionCache.size >= MAX_CACHED_SESSIONS) {
+    const oldestKey = sessionCache.keys().next().value;
+    if (oldestKey) sessionCache.delete(oldestKey);
   }
-  reportCache.set(report.scanId, report);
+  sessionCache.set(report.scanId, { report, sources });
 }
 
 function resolveProjectRoot(): string {
@@ -51,13 +59,13 @@ async function handleScanEndpoint(
     }
     const handle = await cloneGitHubRepoShallow(body.githubUrl);
     try {
-      const report = await runProjectScan({
+      const { report, sourceMap } = await runProjectScanWithSources({
         targetPath: handle.localPath,
         targetLabel: handle.repoLabel,
         checkDependenciesOnline: checkOnline,
       });
       report.targetPath = `https://github.com/${handle.repoLabel}`;
-      storeReport(report);
+      storeSession(report, sourceMap);
       sendJson(res, 200, report);
     } finally {
       handle.cleanup();
@@ -83,12 +91,12 @@ async function handleScanEndpoint(
     targetDir = path.resolve(rawTarget);
   }
 
-  const report = await runProjectScan({
+  const { report, sourceMap } = await runProjectScanWithSources({
     targetPath: targetDir,
     targetLabel: label,
     checkDependenciesOnline: checkOnline,
   });
-  storeReport(report);
+  storeSession(report, sourceMap);
   sendJson(res, 200, report);
 }
 
@@ -102,9 +110,9 @@ async function handleRemediateEndpoint(
     return;
   }
 
-  const report = reportCache.get(body.scanId);
-  const finding = report?.findings.find((f) => f.id === body.findingId);
-  if (!report || !finding) {
+  const session = sessionCache.get(body.scanId);
+  const finding = session?.report.findings.find((f) => f.id === body.findingId);
+  if (!session || !finding) {
     sendJson(res, 404, { error: "Relatorio ou achado nao localizado. Execute o scan novamente." });
     return;
   }
@@ -113,18 +121,43 @@ async function handleRemediateEndpoint(
   sendJson(res, 200, suggestion);
 }
 
+function handleFileSourceEndpoint(parsedUrl: URL, res: http.ServerResponse): void {
+  const scanId = (parsedUrl.searchParams.get("scanId") || "").trim();
+  const relFile = (parsedUrl.searchParams.get("file") || "").trim();
+  const session = sessionCache.get(scanId);
+  if (!session) {
+    sendJson(res, 404, { error: "Sessao de scan nao encontrada." });
+    return;
+  }
+
+  const source = session.sources.get(relFile);
+  if (!source) {
+    sendJson(res, 404, { error: "Arquivo nao consta no indice da varredura." });
+    return;
+  }
+
+  const fileFindings = session.report.findings.filter((f) => f.file === relFile);
+  sendJson(res, 200, {
+    file: relFile,
+    language: source.language,
+    lines: source.lines,
+    findings: fileFindings,
+  });
+}
+
 function handleExportEndpoint(
   pathname: string,
   parsedUrl: URL,
   res: http.ServerResponse
 ): void {
   const scanId = pathname.replace("/api/export/", "").trim();
-  const report = reportCache.get(scanId);
-  if (!report) {
+  const session = sessionCache.get(scanId);
+  if (!session) {
     sendJson(res, 404, { error: "Relatorio nao encontrado em memoria." });
     return;
   }
 
+  const report = session.report;
   const format = (parsedUrl.searchParams.get("format") || "json").toLowerCase();
   const safeSlug = report.targetName.replace(/[^A-Za-z0-9_.-]+/g, "-");
 
@@ -157,6 +190,48 @@ function handleExportEndpoint(
     ...SECURITY_HEADERS,
   });
   res.end(buf);
+}
+
+function dispatchApiGet(
+  pathname: string,
+  parsedUrl: URL,
+  projectRoot: string,
+  res: http.ServerResponse
+): boolean {
+  if (pathname === "/api/history") {
+    const list = Array.from(sessionCache.values())
+      .map((s) => ({
+        scanId: s.report.scanId,
+        targetName: s.report.targetName,
+        scannedAt: s.report.scannedAt,
+        score: s.report.score.overall,
+        grade: s.report.score.grade,
+        findingsCount: s.report.findings.length,
+      }))
+      .reverse();
+    sendJson(res, 200, { history: list });
+    return true;
+  }
+
+  if (pathname.startsWith("/api/report/")) {
+    const id = pathname.replace("/api/report/", "").trim();
+    const session = sessionCache.get(id);
+    if (!session) sendJson(res, 404, { error: "Relatorio expirado." });
+    else sendJson(res, 200, session.report);
+    return true;
+  }
+
+  if (pathname === "/api/file") {
+    handleFileSourceEndpoint(parsedUrl, res);
+    return true;
+  }
+
+  if (pathname.startsWith("/api/export/")) {
+    handleExportEndpoint(pathname, parsedUrl, res);
+    return true;
+  }
+
+  return serveStaticAsset(path.join(projectRoot, "public"), pathname, res);
 }
 
 export async function handleHttpRequest(
@@ -197,12 +272,7 @@ export async function handleHttpRequest(
       return;
     }
 
-    if (pathname.startsWith("/api/export/") && method === "GET") {
-      handleExportEndpoint(pathname, parsedUrl, res);
-      return;
-    }
-
-    if (method === "GET" && serveStaticAsset(path.join(projectRoot, "public"), pathname, res)) {
+    if (method === "GET" && dispatchApiGet(pathname, parsedUrl, projectRoot, res)) {
       return;
     }
 

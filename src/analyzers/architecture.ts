@@ -147,8 +147,9 @@ function countInlineHtmlAssets(content: string): { scriptLines: number; styleLin
 
 export function analyzeArchitecture(
   files: ScannedFile[]
-): { metrics: FileMetric[]; findings: Finding[] } {
+): { metrics: FileMetric[]; allMetrics: Map<string, FileMetric>; findings: Finding[] } {
   const metrics: FileMetric[] = [];
+  const allMetrics = new Map<string, FileMetric>();
   const findings: Finding[] = [];
 
   for (const file of files) {
@@ -208,7 +209,7 @@ export function analyzeArchitecture(
       });
     }
 
-    metrics.push({
+    const entry: FileMetric = {
       file: file.relPath,
       language: file.language,
       lines: totalLines,
@@ -216,12 +217,14 @@ export function analyzeArchitecture(
       maxFunctionComplexity: maxComplexity,
       maxFunctionName: maxFnName,
       mixedConcerns,
-    });
+    };
+    metrics.push(entry);
+    allMetrics.set(file.relPath, entry);
   }
 
   const sortedHotspots = metrics
     .sort((a, b) => b.maxFunctionComplexity * 12 + b.codeLines - (a.maxFunctionComplexity * 12 + a.codeLines))
-    .slice(0, 15);
+    .slice(0, 25);
 
-  return { metrics: sortedHotspots, findings };
+  return { metrics: sortedHotspots, allMetrics, findings };
 }

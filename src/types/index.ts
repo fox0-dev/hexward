@@ -49,6 +49,15 @@ export interface FileMetric {
   mixedConcerns: boolean;
 }
 
+export interface FileTreeEntry {
+  file: string;
+  language: string;
+  lines: number;
+  findingsCount: number;
+  highestSeverity?: Severity;
+  maxComplexity: number;
+}
+
 export interface DuplicateBlock {
   linesCount: number;
   firstFile: string;
@@ -56,6 +65,16 @@ export interface DuplicateBlock {
   secondFile: string;
   secondStartLine: number;
   preview: string;
+  firstSnippet: CodeLine[];
+  secondSnippet: CodeLine[];
+}
+
+export interface PackageInventoryItem {
+  ecosystem: "npm" | "PyPI";
+  name: string;
+  version: string;
+  manifestFile: string;
+  vulnerable: boolean;
 }
 
 export interface DependencyVulnerability {
@@ -95,7 +114,9 @@ export interface ScanReport {
   summary: ScanSummary;
   findings: Finding[];
   hotspots: FileMetric[];
+  filesIndex: FileTreeEntry[];
   duplicates: DuplicateBlock[];
+  packages: PackageInventoryItem[];
   vulnerabilities: DependencyVulnerability[];
 }
 

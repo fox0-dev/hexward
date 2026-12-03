@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DependencyVulnerability, Finding, Severity } from "../types";
+import { DependencyVulnerability, Finding, PackageInventoryItem, Severity } from "../types";
 import { ScannedFile } from "../utils/fs-walk";
 import { createFindingId, extractSnippet } from "../utils/text";
 
@@ -163,12 +163,26 @@ export async function analyzeDependencies(
   rootDir: string,
   files: ScannedFile[],
   onlineLookup = true
-): Promise<{ vulnerabilities: DependencyVulnerability[]; findings: Finding[] }> {
+): Promise<{
+  packages: PackageInventoryItem[];
+  vulnerabilities: DependencyVulnerability[];
+  findings: Finding[];
+}> {
   const { deps, findings } = collectManifestDeps(rootDir, files);
   const vulnerabilities: DependencyVulnerability[] = [];
+  const vulnerableSet = new Set<string>();
+
+  const toInventory = (): PackageInventoryItem[] =>
+    deps.map((d) => ({
+      ecosystem: d.ecosystem,
+      name: d.name,
+      version: d.version,
+      manifestFile: d.manifestFile,
+      vulnerable: vulnerableSet.has(`${d.ecosystem}:${d.name}@${d.version}`),
+    }));
 
   if (!onlineLookup || deps.length === 0) {
-    return { vulnerabilities, findings };
+    return { packages: toInventory(), vulnerabilities, findings };
   }
 
   const controller = new AbortController();
@@ -187,7 +201,7 @@ export async function analyzeDependencies(
       signal: controller.signal,
     });
 
-    if (!res.ok) return { vulnerabilities, findings };
+    if (!res.ok) return { packages: toInventory(), vulnerabilities, findings };
 
     const payload = (await res.json()) as { results?: Array<{ vulns?: Array<Record<string, unknown>> }> };
     const results = payload.results || [];
@@ -197,6 +211,7 @@ export async function analyzeDependencies(
       const dep = deps[i];
       if (!dep || vulns.length === 0) continue;
 
+      vulnerableSet.add(`${dep.ecosystem}:${dep.name}@${dep.version}`);
       const top = vulns[0];
       const vulnId = String(top.id || "OSV-UNKNOWN");
       const summary = String(top.summary || top.details || `Vulnerabilidade em ${dep.name}@${dep.version}`).slice(0, 220);
@@ -233,5 +248,5 @@ export async function analyzeDependencies(
     clearTimeout(timer);
   }
 
-  return { vulnerabilities, findings };
+  return { packages: toInventory(), vulnerabilities, findings };
 }
