@@ -1,11 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
 import { runProjectScan } from "../core/scanner";
-import { toSarifReport } from "../reporters/sarif";
 import { startWebServer } from "../server";
 import { ScanReport } from "../types";
-import { printTerminalReport } from "./terminal-printer";
+import { openBrowserUrl } from "../utils/open-browser";
 
 const C = {
   reset: "\x1b[0m",
@@ -87,50 +84,30 @@ function printStepThree(selfReport: ScanReport): void {
   console.log("");
 }
 
-function askQuestion(rl: readline.Interface, promptText: string): Promise<string> {
-  return new Promise((resolve) => rl.question(promptText, (ans) => resolve(ans.trim())));
-}
-
-async function runInteractiveMenu(vulnReport: ScanReport, offline: boolean): Promise<void> {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  console.log(`${C.bold}O que deseja explorar agora?${C.reset}`);
-  console.log(`  ${C.cyan}[1]${C.reset} Abrir o Workbench Web interativo com Tour Guiado (http://127.0.0.1:4040)`);
-  console.log(`  ${C.cyan}[2]${C.reset} Exportar relatorio SARIF 2.1.0 de demonstracao (hexward-demo.sarif)`);
-  console.log(`  ${C.cyan}[3]${C.reset} Auditar um diretorio local agora no terminal`);
-  console.log(`  ${C.cyan}[Enter]${C.reset} Concluir demonstracao`);
-
-  const choice = await askQuestion(rl, "\nEscolha uma opcao [1/2/3/Enter]: ");
-
-  if (choice === "1") {
-    rl.close();
-    await startWebServer({ port: 4040, host: "127.0.0.1" });
-    console.log(`\n${C.green}[ATIVO]${C.reset} Acesse no navegador: ${C.bold}http://127.0.0.1:4040${C.reset}`);
-    console.log(`${C.dim}Dica: clique em 'Iniciar Demonstracao Guiada (5 passos)' na tela inicial. Pressione Ctrl+C para sair.${C.reset}`);
-    return;
+async function launchDemoBrowser(): Promise<void> {
+  const host = "127.0.0.1";
+  let port = 4040;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await startWebServer({ port, host });
+      break;
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException)?.code === "EADDRINUSE" && attempt < 4) {
+        port++;
+        continue;
+      }
+      throw err;
+    }
   }
 
-  if (choice === "2") {
-    const outPath = path.resolve(process.cwd(), "hexward-demo.sarif");
-    fs.writeFileSync(outPath, JSON.stringify(toSarifReport(vulnReport), null, 2), "utf8");
-    console.log(`\n${C.green}[OK]${C.reset} Arquivo SARIF 2.1.0 gravado em: ${outPath}\n`);
-    rl.close();
-    return;
-  }
-
-  if (choice === "3") {
-    const target = (await askQuestion(rl, "Informe o caminho da pasta (padrao: .): ")) || ".";
-    rl.close();
-    const customReport = await runProjectScan({ targetPath: target, checkDependenciesOnline: !offline });
-    printTerminalReport(customReport);
-    return;
-  }
-
-  rl.close();
-  console.log(`\n${C.dim}Demonstracao concluida. Use 'npm start' a qualquer momento para abrir o painel web.${C.reset}\n`);
+  const demoUrl = `http://${host}:${port}/?demo=1`;
+  console.log(`${C.green}${C.bold}[PAINEL WEB ATIVO]${C.reset} Abrindo apresentacao interativa no navegador: ${C.bold}${demoUrl}${C.reset}`);
+  console.log(`${C.dim}O Tour Guiado de 5 passos sera iniciado automaticamente na aba. Pressione Ctrl+C para encerrar.${C.reset}`);
+  openBrowserUrl(demoUrl);
 }
 
 export async function handleDemoCommand(args: string[]): Promise<void> {
-  const autoOnly = args.includes("--auto") || !process.stdin.isTTY;
+  const autoOnly = args.includes("--auto") || args.includes("--no-open");
   const offline = args.includes("--offline");
   const rootDir = path.resolve(__dirname, "..", "..");
   const sandboxDir = path.join(rootDir, "examples", "vulnerable-target");
@@ -153,6 +130,6 @@ export async function handleDemoCommand(args: string[]): Promise<void> {
   printStepThree(selfReport);
 
   if (!autoOnly) {
-    await runInteractiveMenu(vulnReport, offline);
+    await launchDemoBrowser();
   }
 }

@@ -436,6 +436,10 @@ async function bootstrap() {
 
   setMode("local");
   renderAll();
+  if (new URLSearchParams(window.location.search).get("demo") === "1") {
+    history.replaceState({}, "", window.location.pathname);
+    void startInteractiveTour();
+  }
 }
 
 void bootstrap();

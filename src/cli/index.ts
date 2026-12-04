@@ -4,6 +4,7 @@ import { runProjectScan } from "../core/scanner";
 import { toMarkdownReport, toSarifReport } from "../reporters/sarif";
 import { startWebServer } from "../server";
 import { cloneGitHubRepoShallow, parseGitHubRepoUrl } from "../utils/git-clone";
+import { openBrowserUrl } from "../utils/open-browser";
 import { handleDemoCommand } from "./demo";
 import { printTerminalReport, shouldFailBuild } from "./terminal-printer";
 
@@ -120,11 +121,29 @@ async function main(): Promise<void> {
   }
 
   if (command === "serve") {
-    const port = parseInt(getFlagValue(rest, "--port") || process.env.PORT || "4040", 10);
+    let port = parseInt(getFlagValue(rest, "--port") || process.env.PORT || "4040", 10);
     const host = getFlagValue(rest, "--host") || "127.0.0.1";
-    await startWebServer({ port, host });
-    console.log(`[hexward] Painel Web ativo em http://${host}:${port}`);
-    console.log(`[hexward] Pressione Ctrl+C para encerrar.`);
+    const noOpen = rest.includes("--no-open");
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        await startWebServer({ port, host });
+        break;
+      } catch (err: unknown) {
+        if ((err as NodeJS.ErrnoException)?.code === "EADDRINUSE" && attempt < 4) {
+          port++;
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    const url = `http://${host}:${port}`;
+    console.log(`[hexward] Painel Web ativo em ${url}`);
+    console.log(`[hexward] Abrindo navegador automaticamente... (Pressione Ctrl+C para encerrar)`);
+    if (!noOpen) {
+      openBrowserUrl(url);
+    }
     return;
   }
 
