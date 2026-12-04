@@ -5,20 +5,7 @@ import { icon } from "./icons.js";
 export function refreshAiHeaderBadge(labelEl) {
   const cfg = loadAiConfig();
   if (!labelEl) return;
-  labelEl.textContent = cfg ? `IA Ativa: ${cfg.provider.toUpperCase()}` : "IA & Auto-Patch";
-}
-
-export function decorateSidebarFooterIcons() {
-  const pairs = [
-    ["btn-start-tour", "play"],
-    ["btn-open-glossary", "search"],
-    ["btn-ai-settings", "spark"],
-    ["btn-theme-toggle", "sun"],
-  ];
-  for (const [id, ic] of pairs) {
-    const left = document.querySelector(`#${id} .nav-btn-left`);
-    if (left && !left.querySelector("svg")) left.prepend(icon(ic, 15));
-  }
+  labelEl.textContent = cfg ? `IA: ${cfg.provider.toUpperCase()}` : "IA & Auto-Patch";
 }
 
 export function openAiConfigModal(aiModalEl) {

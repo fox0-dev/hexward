@@ -18,69 +18,75 @@ export function renderCommandPalette(listContainer, query, actions, onClose) {
   }
 
   for (const act of visible.slice(0, 24)) {
-    const row = el(
-      "button",
-      {
-        type: "button",
-        className: "palette-item",
-        onClick: () => {
-          onClose();
-          act.run();
+    listContainer.appendChild(
+      el(
+        "button",
+        {
+          type: "button",
+          className: "palette-item",
+          onClick: () => {
+            onClose();
+            act.run();
+          },
         },
-      },
-      el("span", {}, act.label),
-      act.hint ? el("kbd", {}, act.hint) : null
+        el("span", {}, act.label),
+        act.hint ? el("kbd", {}, act.hint) : null
+      )
     );
-    listContainer.appendChild(row);
   }
 }
 
-export function renderSidebarLists(navContainer, historyContainer, state, handlers) {
-  clearNode(navContainer);
-  const hasReport = Boolean(state.report);
+export function renderFloatingDock(dockEl, state, handlers) {
+  clearNode(dockEl);
+  if (!state.report) {
+    dockEl.classList.add("hidden");
+    return;
+  }
+
+  dockEl.classList.remove("hidden");
   const items = [
-    { id: "overview", label: "Visão Executiva", ic: "overview", count: hasReport ? state.report.score.grade : null },
-    { id: "findings", label: "Falhas & Patches IA", ic: "shield", count: hasReport ? state.report.findings.length : null },
-    { id: "explorer", label: "Explorador de Código", ic: "code", count: hasReport ? state.report.filesIndex.length : null },
-    { id: "architecture", label: "Organização & Clones", ic: "layers", count: hasReport ? state.report.duplicates.length : null },
-    { id: "dependencies", label: "Bibliotecas & CVEs", ic: "package", count: hasReport ? state.report.packages.length : null },
+    { id: "overview", label: "Resumo", ic: "overview", pill: state.report.score.grade },
+    { id: "findings", label: "Falhas & IA", ic: "spark", pill: String(state.report.findings.length) },
+    { id: "explorer", label: "Código", ic: "code", pill: String(state.report.filesIndex.length) },
+    { id: "architecture", label: "Organização", ic: "layers", pill: String(state.report.duplicates.length) },
+    { id: "dependencies", label: "Bibliotecas", ic: "package", pill: String(state.report.packages.length) },
   ];
 
   for (const item of items) {
-    navContainer.appendChild(
+    dockEl.appendChild(
       el(
         "button",
         {
           type: "button",
-          className: `nav-btn${state.activeNav === item.id ? " active" : ""}`,
-          disabled: !hasReport && item.id !== "overview",
+          className: `dock-btn${state.activeNav === item.id ? " active" : ""}`,
           onClick: () => handlers.onSelectNav(item.id),
         },
-        el("span", { className: "nav-btn-left" }, icon(item.ic, 15), item.label),
-        item.count !== null ? el("span", { className: "nav-pill" }, String(item.count)) : null
+        icon(item.ic, 15),
+        el("span", {}, item.label),
+        el("span", { className: "dock-pill" }, item.pill)
       )
     );
   }
 
-  clearNode(historyContainer);
-  for (const h of state.history) {
-    historyContainer.appendChild(
-      el(
-        "button",
-        {
-          type: "button",
-          className: `history-item${state.report?.scanId === h.scanId ? " active" : ""}`,
-          onClick: () => handlers.onLoadHistory(h.scanId),
-        },
-        el("span", { className: "history-name" }, h.targetName),
-        el("span", { className: "history-grade" }, `${h.score} ${h.grade}`)
-      )
-    );
-  }
+  dockEl.appendChild(el("div", { className: "dock-sep" }));
+  dockEl.appendChild(
+    el(
+      "button",
+      {
+        type: "button",
+        className: "dock-btn",
+        title: "Voltar ao Spotlight inicial para analisar outro projeto",
+        onClick: handlers.onResetHome,
+      },
+      icon("search", 15),
+      el("span", {}, "Novo Scan")
+    )
+  );
 }
 
 export function createPaletteActions(state, handlers) {
   const base = [
+    { label: "Nova Análise (Voltar ao Spotlight Inicial)", hint: "Início", run: handlers.onResetHome },
     { label: "Escolher Pasta do Computador Visualmente", hint: "Pasta", run: handlers.onBrowseFolder },
     { label: "Configurar IA (Ollama Local, ChatGPT ou Gemini)", hint: "IA", run: handlers.onOpenAi },
     { label: "Iniciar Demonstração Guiada (5 passos)", hint: "Tour", run: handlers.onStartTour },
@@ -90,18 +96,19 @@ export function createPaletteActions(state, handlers) {
     { label: "Alternar Tema Escuro / Claro", hint: "UI", run: handlers.onToggleTheme },
   ];
 
+  for (const h of state.history || []) {
+    base.push({
+      label: `Reabrir recente: ${h.targetName}`,
+      hint: `${h.score} ${h.grade}`,
+      run: () => handlers.onLoadHistory(h.scanId),
+    });
+  }
+
   if (state.report) {
     base.push(
-      { label: "Ir para Visão Executiva", hint: "View", run: () => handlers.onSelectNav("overview") },
-      { label: "Ir para Falhas & Patches IA", hint: "View", run: () => handlers.onSelectNav("findings") },
-      { label: "Ir para Explorador de Código", hint: "View", run: () => handlers.onSelectNav("explorer") },
-      {
-        label: "Exportar Relatório SARIF 2.1.0",
-        hint: "SARIF",
-        run: () => {
-          window.location.href = `/api/export/${encodeURIComponent(state.report.scanId)}?format=sarif`;
-        },
-      }
+      { label: "Ir para Resumo Executivo", hint: "Dock", run: () => handlers.onSelectNav("overview") },
+      { label: "Ir para Falhas & Patches IA", hint: "Dock", run: () => handlers.onSelectNav("findings") },
+      { label: "Ir para Explorador de Código", hint: "Dock", run: () => handlers.onSelectNav("explorer") }
     );
     for (const f of state.report.filesIndex) {
       base.push({

@@ -4,12 +4,12 @@ import {
 } from "./api.js";
 import { clearNode, showToast } from "./dom.js";
 import {
-  decorateSidebarFooterIcons, handleAiConfigSubmit, openAiConfigModal, openFolderPickerModal, refreshAiHeaderBadge,
+  handleAiConfigSubmit, openAiConfigModal, openFolderPickerModal, refreshAiHeaderBadge,
 } from "./folder-modal.js";
 import {
   createContextGuideBar, getTourStepNav, populateGlossaryModal, renderTourDock, startScanTelemetry,
 } from "./onboarding.js";
-import { createPaletteActions, renderCommandPalette, renderSidebarLists } from "./palette.js";
+import { createPaletteActions, renderCommandPalette, renderFloatingDock } from "./palette.js";
 import { renderArchitectureView, renderDependenciesView } from "./view-arch-deps.js";
 import { renderCodeExplorerView } from "./view-explorer.js";
 import { renderFindingsWorkbench } from "./view-findings.js";
@@ -19,6 +19,8 @@ import { createBrandWordmark } from "./wordmark.js";
 const state = {
   theme: loadTheme(),
   mode: "local",
+  targetInput: "",
+  offline: false,
   meta: null,
   report: null,
   history: [],
@@ -40,22 +42,16 @@ const state = {
 
 const refs = {
   brandLogoSlot: document.getElementById("brand-logo-slot"),
-  navContainer: document.getElementById("sidebar-nav"),
-  historyList: document.getElementById("history-list"),
-  scanForm: document.getElementById("scan-form"),
-  omniboxTag: document.getElementById("omnibox-tag"),
-  omniboxInput: document.getElementById("omnibox-input"),
-  browseBtn: document.getElementById("btn-browse-folder"),
-  offlineCheck: document.getElementById("offline-check"),
-  runBtn: document.getElementById("btn-run-scan"),
+  activeProjectBar: document.getElementById("active-project-bar"),
+  activeProjectLabel: document.getElementById("active-project-label"),
   headerAiLabel: document.getElementById("header-ai-label"),
   progressLine: document.getElementById("scan-progress"),
   telemetryBar: document.getElementById("scan-telemetry"),
   alertStrip: document.getElementById("alert-strip"),
   guideSlot: document.getElementById("context-guide-slot"),
   stage: document.getElementById("workspace-stage"),
+  floatingDock: document.getElementById("floating-dock"),
   tourDock: document.getElementById("tour-dock"),
-  exportGroup: document.getElementById("export-actions"),
   folderModal: document.getElementById("folder-modal"),
   folderBody: document.getElementById("folder-picker-body"),
   glossaryModal: document.getElementById("glossary-modal"),
@@ -78,20 +74,40 @@ function setAlert(msg) {
   refs.alertStrip.textContent = msg || "";
 }
 
+function resetToHome() {
+  state.report = null;
+  state.tourStep = -1;
+  state.activeNav = "overview";
+  setAlert("");
+  renderAll();
+}
+
 function openGlossary() {
   populateGlossaryModal(refs.glossaryList);
   refs.glossaryModal.classList.remove("hidden");
 }
 
 function openFolderPicker() {
-  const startPath = state.mode === "local" && refs.omniboxInput.value ? refs.omniboxInput.value : state.meta?.cwd || "";
+  const startPath = state.mode === "local" && state.targetInput ? state.targetInput : state.meta?.cwd || "";
   void openFolderPickerModal(refs.folderModal, refs.folderBody, startPath, {
     onPickAndScan: (chosenPath) => {
       setMode("local", true);
-      refs.omniboxInput.value = chosenPath;
+      state.targetInput = chosenPath;
       void triggerScan();
     },
   });
+}
+
+async function loadHistorySession(scanId) {
+  try {
+    state.report = await fetchCachedReport(scanId);
+    state.selectedFindingId = state.report.findings[0]?.id || null;
+    state.explorer.selectedFile = state.report.filesIndex[0]?.file || null;
+    state.activeNav = "overview";
+    renderAll();
+  } catch (err) {
+    setAlert(err instanceof Error ? err.message : "Sessão expirada.");
+  }
 }
 
 async function startInteractiveTour() {
@@ -135,44 +151,52 @@ function getFilteredFindings() {
   });
 }
 
-function renderGuideAndTour() {
+function renderTopbarAndTour() {
+  const hasReport = Boolean(state.report);
+  refs.activeProjectBar?.classList.toggle("hidden", !hasReport);
+  if (hasReport && refs.activeProjectLabel) {
+    refs.activeProjectLabel.textContent = `${state.report.targetName} · ${state.report.summary.durationMs}ms`;
+  }
+
   clearNode(refs.guideSlot);
-  if (state.report) {
+  if (hasReport) {
     const bar = createContextGuideBar(state.activeNav, state.hiddenGuides, {
       onStartTour: () => void startInteractiveTour(),
       onOpenGlossary: openGlossary,
-      onDismiss: (v) => { state.hiddenGuides.add(v); renderGuideAndTour(); },
+      onDismiss: (v) => { state.hiddenGuides.add(v); renderTopbarAndTour(); },
     });
     if (bar) refs.guideSlot.appendChild(bar);
   }
 
   renderTourDock(refs.tourDock, state.tourStep, {
     onStep: (nextIdx, navTarget) => { state.tourStep = nextIdx; state.activeNav = navTarget; renderAll(); },
-    onClose: () => { state.tourStep = -1; renderGuideAndTour(); },
+    onClose: () => { state.tourStep = -1; renderTopbarAndTour(); },
   });
 }
 
 function renderStage() {
-  refs.exportGroup.classList.toggle("hidden", !state.report);
-  renderGuideAndTour();
+  renderTopbarAndTour();
 
   if (!state.report) {
     renderLaunchpad(
       refs.stage,
       {
         mode: state.mode,
-        currentInput: refs.omniboxInput.value,
+        currentInput: state.targetInput,
+        offline: state.offline,
+        history: state.history,
         aiConfig: loadAiConfig(),
         ollamaModels: state.meta?.ollamaModels || [],
       },
       {
         onSelectMode: (m) => { setMode(m); renderStage(); },
-        onSyncInput: (val) => { refs.omniboxInput.value = val; },
+        onSyncInput: (val) => { state.targetInput = val; },
+        onToggleOffline: (val) => { state.offline = val; },
         onBrowseFolder: openFolderPicker,
         onTriggerScan: () => void triggerScan(),
         onStartTour: () => void startInteractiveTour(),
         onRunDemo: () => { setMode("demo", true); void triggerScan(); },
-        onOpenGlossary: openGlossary,
+        onLoadHistory: (scanId) => void loadHistorySession(scanId),
         onOpenAi: () => openAiConfigModal(refs.aiModal),
         onPreviewAiPatch: () => void previewAiPatchNow(),
       }
@@ -183,6 +207,14 @@ function renderStage() {
   if (state.activeNav === "overview") {
     renderOverviewDashboard(refs.stage, state.report, state.simulatedFixed, {
       onJumpSeverity: (sev) => { state.severityFilter = sev; state.activeNav = "findings"; renderAll(); },
+      onInspectFinding: (id) => {
+        state.selectedFindingId = id;
+        state.severityFilter = "all";
+        state.categoryFilter = "all";
+        state.activeNav = "findings";
+        renderAll();
+      },
+      onOpenAi: () => openAiConfigModal(refs.aiModal),
       onToggleSimulate: (id) => {
         if (state.simulatedFixed.has(id)) state.simulatedFixed.delete(id);
         else state.simulatedFixed.add(id);
@@ -268,64 +300,38 @@ function renderStage() {
 }
 
 function renderAll() {
-  renderSidebarLists(refs.navContainer, refs.historyList, state, {
+  renderFloatingDock(refs.floatingDock, state, {
     onSelectNav: (id) => { state.activeNav = id; renderAll(); },
-    onLoadHistory: async (scanId) => {
-      try {
-        state.report = await fetchCachedReport(scanId);
-        state.selectedFindingId = state.report.findings[0]?.id || null;
-        state.explorer.selectedFile = state.report.filesIndex[0]?.file || null;
-        renderAll();
-      } catch (err) {
-        setAlert(err instanceof Error ? err.message : "Sessão expirada.");
-      }
-    },
+    onResetHome: resetToHome,
   });
   renderStage();
 }
 
 function setMode(mode, skipRender = false) {
   state.mode = mode;
-  document.querySelectorAll("[data-mode]").forEach((btn) => {
-    btn.classList.toggle("active", btn.getAttribute("data-mode") === mode);
-  });
+  if (mode === "github") state.targetInput = "";
+  else if (mode === "demo") state.targetInput = "examples/vulnerable-target";
+  else if (mode === "self") state.targetInput = state.meta?.selfPath || ".";
+  else state.targetInput = state.meta?.cwd || "";
 
-  refs.omniboxInput.disabled = mode === "demo" || mode === "self";
-  refs.browseBtn?.classList.toggle("hidden", mode !== "local");
-
-  if (mode === "github") {
-    refs.omniboxTag.textContent = "GITHUB";
-    refs.omniboxInput.value = "";
-    refs.omniboxInput.placeholder = "https://github.com/usuario/repositorio";
-  } else if (mode === "demo") {
-    refs.omniboxTag.textContent = "DEMO";
-    refs.omniboxInput.value = "examples/vulnerable-target";
-  } else if (mode === "self") {
-    refs.omniboxTag.textContent = "SELF";
-    refs.omniboxInput.value = state.meta?.selfPath || ".";
-  } else {
-    refs.omniboxTag.textContent = "PASTA";
-    refs.omniboxInput.value = state.meta?.cwd || "";
-    refs.omniboxInput.placeholder = "Escolha uma pasta ou digite o caminho";
-  }
   if (!skipRender && !state.report) renderStage();
 }
 
 async function triggerScan() {
   setAlert("");
-  refs.runBtn.disabled = true;
   refs.progressLine.classList.remove("hidden");
   const stopTelemetry = startScanTelemetry(refs.telemetryBar);
 
   try {
     const report = await runScanApi({
       mode: state.mode,
-      offline: refs.offlineCheck.checked,
-      targetPath: state.mode === "local" ? refs.omniboxInput.value : undefined,
-      githubUrl: state.mode === "github" ? refs.omniboxInput.value : undefined,
+      offline: state.offline,
+      targetPath: state.mode === "local" ? state.targetInput : undefined,
+      githubUrl: state.mode === "github" ? state.targetInput : undefined,
     });
 
     state.report = report;
+    state.activeNav = "overview";
     state.selectedFindingId = report.findings[0]?.id || null;
     state.explorer.selectedFile = report.filesIndex[0]?.file || null;
     state.simulatedFixed.clear();
@@ -337,17 +343,18 @@ async function triggerScan() {
     setAlert(err instanceof Error ? err.message : "Erro ao analisar projeto.");
   } finally {
     stopTelemetry();
-    refs.runBtn.disabled = false;
     refs.progressLine.classList.add("hidden");
   }
 }
 
 function getPaletteHandlers() {
   return createPaletteActions(state, {
+    onResetHome: resetToHome,
     onBrowseFolder: openFolderPicker,
     onStartTour: () => void startInteractiveTour(),
     onRunDemo: () => { setMode("demo", true); void triggerScan(); },
     onRunSelf: () => { setMode("self", true); void triggerScan(); },
+    onLoadHistory: (scanId) => void loadHistorySession(scanId),
     onOpenGlossary: openGlossary,
     onToggleTheme: () => applyTheme(state.theme === "dark" ? "light" : "dark"),
     onOpenAi: () => openAiConfigModal(refs.aiModal),
@@ -364,19 +371,8 @@ function openPalette() {
 }
 
 function bindGlobalListeners() {
-  document.querySelectorAll("[data-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => setMode(btn.getAttribute("data-mode") || "local"));
-  });
-
-  document.getElementById("brand-home-trigger")?.addEventListener("click", () => {
-    state.report = null;
-    state.tourStep = -1;
-    state.activeNav = "overview";
-    renderAll();
-  });
-
-  refs.scanForm.addEventListener("submit", (ev) => { ev.preventDefault(); void triggerScan(); });
-  refs.browseBtn?.addEventListener("click", openFolderPicker);
+  document.getElementById("brand-home-trigger")?.addEventListener("click", resetToHome);
+  document.getElementById("btn-new-scan")?.addEventListener("click", resetToHome);
   document.getElementById("btn-folder-close")?.addEventListener("click", () => refs.folderModal.classList.add("hidden"));
 
   document.querySelectorAll("[data-export]").forEach((btn) => {
@@ -387,13 +383,11 @@ function bindGlobalListeners() {
     });
   });
 
-  document.getElementById("btn-start-tour")?.addEventListener("click", () => void startInteractiveTour());
   document.getElementById("btn-header-tour")?.addEventListener("click", () => void startInteractiveTour());
   document.getElementById("btn-header-ai")?.addEventListener("click", () => openAiConfigModal(refs.aiModal));
   document.getElementById("btn-open-glossary")?.addEventListener("click", openGlossary);
   document.getElementById("btn-glossary-close")?.addEventListener("click", () => refs.glossaryModal.classList.add("hidden"));
   document.getElementById("btn-theme-toggle")?.addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
-  document.getElementById("btn-ai-settings")?.addEventListener("click", () => openAiConfigModal(refs.aiModal));
   document.getElementById("btn-palette-trigger")?.addEventListener("click", openPalette);
   document.getElementById("btn-ai-close")?.addEventListener("click", () => refs.aiModal.classList.add("hidden"));
 
@@ -420,7 +414,6 @@ function bindGlobalListeners() {
 async function bootstrap() {
   applyTheme(state.theme);
   refreshAiHeaderBadge(refs.headerAiLabel);
-  decorateSidebarFooterIcons();
   refs.brandLogoSlot.appendChild(createBrandWordmark(23));
   bindGlobalListeners();
 
@@ -432,7 +425,7 @@ async function bootstrap() {
       document.getElementById("ollama-hint").textContent = `Ollama local detectado: ${state.meta.ollamaModels.join(", ")}`;
     }
   } catch {
-    // Segue em modo local
+    // Continua em modo local
   }
 
   setMode("local", true);

@@ -12,106 +12,59 @@
   <link rel="stylesheet" href="/css/effects.css">
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <div class="sidebar-brand">
-        <div class="brand-cluster" id="brand-home-trigger" title="Voltar à tela inicial">
+  <div class="spotlight-shell">
+    <header class="glass-topbar">
+      <div class="topbar-left">
+        <button type="button" class="brand-home-btn" id="brand-home-trigger" title="Voltar à tela inicial Spotlight">
           <span id="brand-logo-slot"></span>
-        </div>
+        </button>
         <span class="brand-ver" id="brand-version">v1.0.0</span>
       </div>
 
-      <div class="sidebar-section">
-        <div class="sidebar-heading">Espaços de Análise</div>
-        <nav id="sidebar-nav" class="nav-list" aria-label="Navegação principal"></nav>
-      </div>
-
-      <div class="sidebar-section">
-        <div class="sidebar-heading">Sessões Recentes</div>
-      </div>
-      <div id="history-list" class="history-wrap"></div>
-
-      <div class="sidebar-footer">
-        <button type="button" class="nav-btn" id="btn-start-tour">
-          <span class="nav-btn-left">Tour Interativo</span>
-          <span class="nav-pill">5 passos</span>
-        </button>
-        <button type="button" class="nav-btn" id="btn-open-glossary">
-          <span class="nav-btn-left">Glossário Rápido</span>
-          <span class="nav-pill">Ajuda</span>
-        </button>
-        <button type="button" class="nav-btn" id="btn-ai-settings">
-          <span class="nav-btn-left">Configurar IA / Ollama</span>
-          <span class="nav-pill">IA</span>
-        </button>
-        <button type="button" class="nav-btn" id="btn-theme-toggle">
-          <span class="nav-btn-left">Alternar Tema</span>
-          <span class="nav-pill">UI</span>
-        </button>
-      </div>
-    </aside>
-
-    <div class="main-column">
-      <header class="command-header">
-        <form id="scan-form" class="target-bar">
-          <div class="mode-switch" role="tablist" aria-label="Modo de entrada">
-            <button type="button" class="mode-pill active" data-mode="local" title="Analisar pasta deste computador">Pasta PC</button>
-            <button type="button" class="mode-pill" data-mode="github" title="Clonar e auditar repositório público do GitHub">GitHub</button>
-            <button type="button" class="mode-pill" data-mode="demo" title="Carregar projeto vulnerável de demonstração">Demo</button>
-            <button type="button" class="mode-pill" data-mode="self" title="Auditar o próprio HexWard (100/100 A+)">Self</button>
-          </div>
-
-          <div class="omnibox">
-            <span class="omnibox-tag" id="omnibox-tag">PASTA</span>
-            <input
-              type="text"
-              id="omnibox-input"
-              class="omnibox-input"
-              placeholder="Caminho da pasta local ou link do GitHub"
-              autocomplete="off"
-              spellcheck="false"
-            >
-          </div>
-
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-browse-folder" title="Escolher pasta visualmente no computador">
-            Escolher Pasta...
-          </button>
-
-          <label class="btn btn-ghost btn-sm" title="Executa 100% sem internet ignorando consulta de CVEs no OSV.dev">
-            <input type="checkbox" id="offline-check">
-            <span>Offline</span>
-          </label>
-
-          <button type="submit" class="btn btn-primary" id="btn-run-scan">Analisar</button>
-        </form>
-
-        <div class="header-right">
-          <div id="export-actions" class="header-right hidden">
-            <button type="button" class="btn btn-ghost btn-sm" data-export="sarif" title="Exportar SARIF 2.1.0 para GitHub Security">SARIF</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-export="md" title="Baixar relatório em Markdown">Markdown</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-export="json" title="Baixar relatório completo em JSON">JSON</button>
-          </div>
-          <button type="button" class="btn btn-ai btn-sm" id="btn-header-ai" title="Configurar correção automática de código com IA (Ollama, OpenAI ou Gemini)">
-            <span id="header-ai-label">IA &amp; Auto-Patch</span>
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-header-tour" title="Iniciar passeio guiado passo a passo">
-            <span>Tour Guiado</span>
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-palette-trigger" title="Busca rápida de comandos e arquivos">
-            <kbd>Ctrl+K</kbd>
-          </button>
+      <div class="topbar-center hidden" id="active-project-bar">
+        <span class="active-project-dot"></span>
+        <span class="active-project-name" id="active-project-label">-</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-new-scan">Nova Análise</button>
+        <div class="topbar-divider"></div>
+        <div id="export-actions" class="export-pills">
+          <button type="button" class="chip-btn" data-export="sarif" title="Exportar SARIF 2.1.0 para GitHub Security">SARIF</button>
+          <button type="button" class="chip-btn" data-export="md" title="Baixar relatório em Markdown">Markdown</button>
+          <button type="button" class="chip-btn" data-export="json" title="Baixar JSON completo">JSON</button>
         </div>
-      </header>
+      </div>
 
-      <div id="scan-progress" class="scan-progress-line hidden"></div>
-      <div id="scan-telemetry" class="scan-telemetry-bar hidden"></div>
+      <div class="topbar-right">
+        <button type="button" class="btn btn-ai btn-sm" id="btn-header-ai" title="Configurar IA (Ollama Local, ChatGPT ou Gemini)">
+          <span class="ai-status-dot"></span>
+          <span id="header-ai-label">IA &amp; Auto-Patch</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-header-tour">
+          <span>Tour Guiado</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-open-glossary">
+          <span>Glossário</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-theme-toggle" title="Alternar entre modo escuro e claro">
+          <span>Tema</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-palette-trigger" title="Busca rápida de comandos e arquivos">
+          <kbd>Ctrl+K</kbd>
+        </button>
+      </div>
+    </header>
 
-      <main class="workspace-scroll">
+    <div id="scan-progress" class="scan-progress-line hidden"></div>
+    <div id="scan-telemetry" class="scan-telemetry-bar hidden"></div>
+
+    <main class="spotlight-main" id="main-scroll">
+      <div class="stage-container">
         <div id="alert-strip" class="alert-strip hidden" role="alert"></div>
         <div id="context-guide-slot"></div>
         <div id="workspace-stage"></div>
-      </main>
-    </div>
+      </div>
+    </main>
+
+    <nav id="floating-dock" class="floating-dock hidden" aria-label="Navegação dos resultados"></nav>
   </div>
 
   <div id="tour-dock" class="tour-dock hidden" role="region" aria-label="Tour interativo"></div>
@@ -134,7 +87,7 @@
         type="search"
         id="palette-input"
         class="palette-input"
-        placeholder="Digite um comando, visão ou nome de arquivo..."
+        placeholder="Digite um comando, espaço ou nome de arquivo..."
         autocomplete="off"
       >
       <div id="palette-list" class="palette-list"></div>
