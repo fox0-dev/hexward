@@ -9,8 +9,110 @@ import { clearNode, el } from "./dom.js";
 import { icon } from "./icons.js";
 import { createBrandWordmark } from "./wordmark.js";
 
-export function renderLaunchpad(container, actions) {
+export function renderLaunchpad(container, uiInfo, actions) {
   clearNode(container);
+
+  const pathInput = el("input", {
+    type: "text",
+    className: "hero-path-input",
+    value: uiInfo.currentInput,
+    disabled: uiInfo.mode === "demo" || uiInfo.mode === "self",
+    placeholder: uiInfo.mode === "github" ? "Cole aqui: https://github.com/usuario/projeto" : "Escolha uma pasta ou digite o caminho...",
+  });
+  pathInput.addEventListener("input", () => actions.onSyncInput(pathInput.value));
+  pathInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      actions.onTriggerScan();
+    }
+  });
+
+  const tabs = [
+    { id: "local", label: "Pasta do PC", ic: "folder" },
+    { id: "github", label: "Link do GitHub", ic: "git" },
+    { id: "demo", label: "Projeto Demo (Teste Rápido)", ic: "play" },
+    { id: "self", label: "Próprio HexWard (100/100)", ic: "shield" },
+  ].map((t) =>
+    el(
+      "button",
+      {
+        type: "button",
+        className: `source-tab-btn${uiInfo.mode === t.id ? " active" : ""}`,
+        onClick: () => actions.onSelectMode(t.id),
+      },
+      icon(t.ic, 14),
+      t.label
+    )
+  );
+
+  const launcherBox = el(
+    "div",
+    { className: "hero-launcher-box" },
+    el("div", { className: "hero-source-tabs" }, ...tabs),
+    el(
+      "div",
+      { className: "hero-input-row" },
+      pathInput,
+      uiInfo.mode === "local"
+        ? el(
+            "button",
+            { type: "button", className: "btn btn-secondary", onClick: actions.onBrowseFolder },
+            icon("folder", 14),
+            "Escolher Pasta..."
+          )
+        : null,
+      el(
+        "button",
+        { type: "button", className: "btn btn-primary btn-hero-scan", onClick: actions.onTriggerScan },
+        icon("play", 13),
+        "Analisar Agora"
+      )
+    )
+  );
+
+  const ollamaDetected = Boolean(uiInfo.ollamaModels && uiInfo.ollamaModels.length > 0);
+  const activeAiText = uiInfo.aiConfig
+    ? `IA conectada: ${uiInfo.aiConfig.provider.toUpperCase()}`
+    : ollamaDetected
+      ? `Ollama detectado (${uiInfo.ollamaModels[0]})`
+      : "Pronto para Ollama, OpenAI ou Gemini";
+
+  const aiSpotlight = el(
+    "div",
+    { className: "ai-spotlight-card" },
+    el(
+      "div",
+      { className: "ai-spotlight-head" },
+      el(
+        "span",
+        { className: "ai-badge-glow" },
+        el("span", { className: "ai-status-dot" }),
+        icon("spark", 13),
+        "IA & AUTO-PATCH"
+      ),
+      el("span", { className: "mono text-low" }, activeAiText)
+    ),
+    el("h3", {}, "Gere o código corrigido Lado a Lado em 1 clique"),
+    el(
+      "p",
+      {},
+      "Encontrou uma brecha? O HexWard reescreve o trecho vulnerável mostrando o Antes e Depois. Funciona de graça com IA local (Ollama), com sua chave ChatGPT / Gemini ou via motor offline instantâneo."
+    ),
+    el(
+      "div",
+      { className: "ai-providers-row" },
+      el("span", { className: `ai-provider-chip${ollamaDetected ? " detected" : ""}` }, ollamaDetected ? "Ollama Local (Ativo)" : "Ollama Local"),
+      el("span", { className: "ai-provider-chip" }, "OpenAI / ChatGPT"),
+      el("span", { className: "ai-provider-chip" }, "Google Gemini"),
+      el("span", { className: "ai-provider-chip detected" }, "Patch Offline Incluso")
+    ),
+    el(
+      "div",
+      { className: "launchpad-cta-row" },
+      el("button", { type: "button", className: "btn btn-ai btn-sm", onClick: actions.onOpenAi }, icon("spark", 13), "Configurar IA"),
+      el("button", { type: "button", className: "btn btn-secondary btn-sm", onClick: actions.onPreviewAiPatch }, "Ver Correção na Prática")
+    )
+  );
 
   const hero = el(
     "div",
@@ -18,23 +120,24 @@ export function renderLaunchpad(container, actions) {
     el(
       "div",
       {},
-      el("div", { className: "toolbar-row" }, createBrandWordmark(28), el("span", { className: "badge-sev badge-low" }, "100% LOCAL · ZERO SUBDEPENDENCIAS")),
-      el("h1", {}, "Plataforma interativa de auditoria AppSec, caca a segredos e arquitetura"),
       el(
-        "p",
-        {},
-        "Analise repositorios locais ou do GitHub em milissegundos usando arvore sintatica (AST), entropia matematica de Shannon, complexidade ciclomatica e base OSV.dev — com simulador de nota e patches lado a lado."
+        "div",
+        { className: "hero-kicker" },
+        createBrandWordmark(26),
+        el("span", { className: "badge-sev badge-ok" }, "100% PRIVADO NO SEU PC"),
+        el("span", { className: "badge-sev badge-low" }, "NOTA DE 0 A 100")
       ),
+      el("h1", {}, "Check-up completo de segurança, senhas esquecidas e qualidade de código"),
+      el("p", {}, "Escolha uma pasta do seu computador, cole um repositório do GitHub ou teste com o projeto de demonstração abaixo:"),
+      launcherBox,
       el(
         "div",
         { className: "launchpad-cta-row" },
-        el("button", { type: "button", className: "btn btn-primary", onClick: actions.onStartTour }, icon("play", 14), "Iniciar Demonstracao Guiada (5 passos)"),
-        el("button", { type: "button", className: "btn btn-secondary", onClick: actions.onRunDemo }, icon("shield", 14), "Abrir Sandbox Vulneravel"),
-        el("button", { type: "button", className: "btn btn-secondary", onClick: actions.onRunSelf }, "Auto-Auditoria (100/100 A+)"),
-        el("button", { type: "button", className: "btn btn-ghost", onClick: actions.onOpenGlossary }, "Glossario AppSec")
+        el("button", { type: "button", className: "btn btn-secondary btn-sm", onClick: actions.onStartTour }, icon("play", 12), "Fazer Tour Guiado (5 passos)"),
+        el("button", { type: "button", className: "btn btn-ghost btn-sm", onClick: actions.onOpenGlossary }, "O que cada métrica significa?")
       )
     ),
-    createRadarChart({ overall: 100, security: 100, secrets: 100, architecture: 100, dependencies: 100 })
+    aiSpotlight
   );
 
   const quickSteps = el(
@@ -43,50 +146,42 @@ export function renderLaunchpad(container, actions) {
     el(
       "div",
       { className: "step-guide-card" },
-      el("span", { className: "step-num-badge" }, "PASSO 01 · ENTRADA SIMPLES"),
-      el("h3", {}, "Escolha um projeto ou rode o Sandbox"),
-      el("p", {}, "Use a barra superior para apontar uma pasta local, colar o link de qualquer repositorio publico do GitHub ou testar imediatamente com o laboratorio vulneravel integrado.")
+      el(
+        "div",
+        {},
+        el("span", { className: "step-num-badge" }, "1 · PRIMEIRA VEZ AQUI?"),
+        el("h3", {}, "Teste com o Projeto Vulnerável"),
+        el("p", {}, "Não tem um projeto aberto agora? Carregue nosso laboratório com 13 falhas reais para explorar o painel na hora.")
+      ),
+      el("div", {}, el("button", { type: "button", className: "btn btn-primary btn-sm", onClick: actions.onRunDemo }, "Carregar Projeto Demo"))
+    ),
+    el(
+      "div",
+      { className: "step-guide-card ai-card-highlight" },
+      el(
+        "div",
+        {},
+        el("span", { className: "step-num-badge" }, "2 · DIFERENCIAL COM IA"),
+        el("h3", {}, "Simulador de Nota + Patch Antes/Depois"),
+        el("p", {}, "Marque falhas para simular para quanto sua nota vai subir e use IA (Ollama, GPT ou Gemini) para gerar o código corrigido.")
+      ),
+      el("div", {}, el("button", { type: "button", className: "btn btn-ai btn-sm", onClick: actions.onPreviewAiPatch }, icon("spark", 12), "Testar Patch Antes/Depois"))
     ),
     el(
       "div",
       { className: "step-guide-card" },
-      el("span", { className: "step-num-badge" }, "PASSO 02 · DIAGNOSTICO VISUAL"),
-      el("h3", {}, "Entenda o risco e simule correcoes"),
-      el("p", {}, "Navegue pelo Radar de 5 eixos, clique no Mapa de Calor para abrir os arquivos criticos e marque itens no Simulador What-If para ver sua nota subir na hora.")
-    ),
-    el(
-      "div",
-      { className: "step-guide-card" },
-      el("span", { className: "step-num-badge" }, "PASSO 03 · REMEDIACAO & CI/CD"),
-      el("h3", {}, "Compare patches e exporte SARIF"),
-      el("p", {}, "Visualize correcoes em modo Split Diff (offline deterministico ou via Ollama/OpenAI/Gemini) e exporte relatorios SARIF 2.1.0 para o GitHub Code Scanning.")
+      el(
+        "div",
+        {},
+        el("span", { className: "step-num-badge" }, "3 · SEM DIGITAR CAMINHOS"),
+        el("h3", {}, "Navegador de Pastas Inteligente"),
+        el("p", {}, "Abra suas pastas de Downloads ou Documentos visualmente — o HexWard destaca sozinho onde estão seus projetos.")
+      ),
+      el("div", {}, el("button", { type: "button", className: "btn btn-secondary btn-sm", onClick: actions.onBrowseFolder }, icon("folder", 12), "Procurar Pasta no PC"))
     )
   );
 
-  const cards = el(
-    "div",
-    { className: "capability-cards" },
-    el(
-      "button",
-      { type: "button", className: "cap-card", onClick: actions.onRunDemo },
-      el("div", { className: "cap-card-head" }, el("span", {}, "SAST via AST & Entropia"), el("span", { className: "badge-sev badge-critical" }, "OWASP + CWE")),
-      el("p", {}, "Detecta SQL Injection, Command Injection, XSS, timing attacks e chaves expostas por calculo de bits de entropia.")
-    ),
-    el(
-      "button",
-      { type: "button", className: "cap-card", onClick: () => actions.onFocusMode("github") },
-      el("div", { className: "cap-card-head" }, el("span", {}, "Auditoria Direta do GitHub"), el("span", { className: "badge-sev badge-low" }, "CLONE ISOLADO")),
-      el("p", {}, "Clique aqui, cole a URL de um repositorio publico e inspecione toda a arvore de codigo sem sujar seu diretorio de trabalho.")
-    ),
-    el(
-      "button",
-      { type: "button", className: "cap-card", onClick: actions.onOpenAi },
-      el("div", { className: "cap-card-head" }, el("span", {}, "Patches Offline ou via LLM"), el("span", { className: "badge-sev badge-ok" }, "OLLAMA / API")),
-      el("p", {}, "Funciona 100% sem chave de API com patches de referencia instantaneos, ou conecta ao seu Ollama local, OpenAI ou Gemini.")
-    )
-  );
-
-  container.appendChild(el("div", { className: "launchpad-grid" }, hero, quickSteps, cards));
+  container.appendChild(el("div", { className: "launchpad-grid" }, hero, quickSteps));
 }
 
 export function renderOverviewDashboard(container, report, simulatedSet, callbacks) {
@@ -101,8 +196,8 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
     el(
       "div",
       { className: "panel-title-row" },
-      el("h3", { className: "panel-title" }, "Postura de Seguranca"),
-      el("span", { className: "badge-sev badge-info", title: "Tempo total de inspecao estatica" }, `${s.durationMs}ms`)
+      el("h3", { className: "panel-title" }, "Nota Geral do Projeto"),
+      el("span", { className: "badge-sev badge-info", title: "Tempo total da análise" }, `${s.durationMs}ms`)
     ),
     el(
       "div",
@@ -114,7 +209,7 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
         el("h2", {}, report.targetName),
         el("div", { className: "posture-sub" }, `${s.totalFiles} arquivos · ${s.totalLines} linhas`),
         delta > 0
-          ? el("span", { className: "badge-sev badge-ok" }, `Simulacao: +${delta} pts (Base: ${report.score.overall})`)
+          ? el("span", { className: "badge-sev badge-ok" }, `Simulação: +${delta} pts (Original: ${report.score.overall})`)
           : el("span", { className: "badge-sev badge-info" }, `Conceito Atual: ${report.score.grade}`)
       )
     )
@@ -126,16 +221,16 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
     el(
       "div",
       { className: "panel-title-row" },
-      el("h3", { className: "panel-title" }, "Equilibrio por Dominio"),
-      el("span", { className: "info-hint", title: "Media ponderada: SAST (38%), Segredos (30%), Arquitetura (18%) e Dependencias (14%)" }, "?")
+      el("h3", { className: "panel-title" }, "Equilíbrio de Segurança"),
+      el("span", { className: "info-hint", title: "Pesos: SAST (38%), Segredos (30%), Arquitetura (18%) e Dependências (14%)" }, "?")
     ),
     createRadarChart(projected)
   );
 
   const sevBtns = [
-    { key: "critical", label: "Critico", cls: "text-critical", val: s.bySeverity.critical },
+    { key: "critical", label: "Crítico", cls: "text-critical", val: s.bySeverity.critical },
     { key: "high", label: "Alto", cls: "text-high", val: s.bySeverity.high },
-    { key: "medium", label: "Medio", cls: "text-medium", val: s.bySeverity.medium },
+    { key: "medium", label: "Médio", cls: "text-medium", val: s.bySeverity.medium },
     { key: "low", label: "Baixo", cls: "text-low", val: s.bySeverity.low },
   ].map((item) =>
     el(
@@ -143,7 +238,7 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
       {
         type: "button",
         className: "sev-kpi-btn",
-        title: `Filtrar apontamentos de severidade ${item.label}`,
+        title: `Clique para ver os alertas de nível ${item.label}`,
         onClick: () => callbacks.onJumpSeverity(item.key),
       },
       el("span", { className: `sev-kpi-val ${item.cls}` }, String(item.val)),
@@ -154,7 +249,7 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
   const distCard = el(
     "div",
     { className: "panel-card" },
-    el("div", { className: "panel-title-row" }, el("h3", { className: "panel-title" }, "Severidades (Clique p/ Filtrar) & Linguagens")),
+    el("div", { className: "panel-title-row" }, el("h3", { className: "panel-title" }, "Alertas Encontrados (Clique p/ Filtrar)")),
     el("div", { className: "sev-kpi-grid" }, ...sevBtns),
     createLanguageBar(s.languages)
   );
@@ -186,16 +281,16 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
     el(
       "div",
       { className: "panel-title-row" },
-      el("h3", { className: "panel-title" }, "Simulador de Impacto (What-If)"),
+      el("h3", { className: "panel-title" }, "Simulador de Nota (Marque para testar)"),
       el(
         "span",
         { className: `sim-header-delta ${delta > 0 ? "text-ok" : ""}` },
-        delta > 0 ? `Nota Projetada: ${projected.overall}/100 (${projected.grade})` : "Marque itens para simular a correcao"
+        delta > 0 ? `Nova Nota: ${projected.overall}/100 (${projected.grade})` : "Veja quanto sua nota sobe ao corrigir"
       )
     ),
     report.findings.length
       ? el("div", { className: "sim-list" }, ...simItems)
-      : el("div", { className: "empty-placeholder" }, "Zero vulnerabilidades pendentes. Pontuacao maxima 100/100 (A+) atingida.")
+      : el("div", { className: "empty-placeholder" }, "Zero vulnerabilidades pendentes. Nota máxima 100/100 (A+) atingida!")
   );
 
   const treemapCard = el(
@@ -204,7 +299,7 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
     el(
       "div",
       { className: "panel-title-row" },
-      el("h3", { className: "panel-title" }, "Mapa de Calor (Clique no Bloco para Ler o Codigo)"),
+      el("h3", { className: "panel-title" }, "Mapa de Calor dos Arquivos (Clique para abrir)"),
       el("span", { className: "code-pill" }, `${report.filesIndex.length} arquivos`)
     ),
     createHotspotTreemap(report.filesIndex, callbacks.onOpenFile)

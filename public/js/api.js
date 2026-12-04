@@ -8,6 +8,13 @@ export async function fetchServerMeta() {
   return res.json();
 }
 
+export async function fetchDirectoryList(dirPath) {
+  const qs = dirPath ? `?path=${encodeURIComponent(dirPath)}` : "";
+  const res = await fetch(`/api/fs/dirs${qs}`);
+  if (!res.ok) throw new Error("Não foi possível listar as pastas locais.");
+  return res.json();
+}
+
 export async function fetchHistory() {
   const res = await fetch("/api/history");
   if (!res.ok) return [];

@@ -1,4 +1,5 @@
 import { clearNode, copyToClipboard, el, showToast } from "./dom.js";
+import { icon } from "./icons.js";
 
 function renderUnifiedDiff(diffText) {
   const rows = String(diffText || "")
@@ -31,8 +32,8 @@ function renderSplitDiff(diffText) {
   return el(
     "div",
     { className: "diff-split-grid" },
-    el("div", { className: "diff-col" }, el("div", { className: "diff-col-head" }, "Codigo Atual (Vulneravel)"), ...leftRows),
-    el("div", { className: "diff-col" }, el("div", { className: "diff-col-head" }, "Codigo Proposto (Corrigido)"), ...rightRows)
+    el("div", { className: "diff-col" }, el("div", { className: "diff-col-head" }, "Código Atual (Vulnerável)"), ...leftRows),
+    el("div", { className: "diff-col" }, el("div", { className: "diff-col-head" }, "Código Proposto (Corrigido)"), ...rightRows)
   );
 }
 
@@ -161,14 +162,24 @@ function renderInspectorPane(finding, uiState, callbacks) {
       "button",
       {
         type: "button",
-        className: "btn btn-secondary btn-sm",
+        className: "btn btn-ai btn-sm",
         onClick: async (ev) => {
           ev.currentTarget.disabled = true;
-          ev.currentTarget.textContent = "Consultando...";
+          ev.currentTarget.textContent = "Gerando com IA...";
           await callbacks.onRequestAi(finding.id);
         },
       },
-      cachedRem && cachedRem.source === "ai" ? `Regerar (${cachedRem.model})` : "Gerar Patch Contextual"
+      icon("spark", 13),
+      cachedRem && cachedRem.source === "ai" ? `Regerar com IA (${cachedRem.model})` : "Corrigir com IA / Auto-Patch"
+    ),
+    el(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-ghost btn-sm",
+        onClick: callbacks.onOpenAi,
+      },
+      "Configurar IA"
     )
   );
 
@@ -186,7 +197,7 @@ function renderInspectorPane(finding, uiState, callbacks) {
         el(
           "button",
           { type: "button", className: "file-jump-btn", onClick: () => callbacks.onOpenInExplorer(finding.file, finding.line) },
-          `Abrir ${finding.file}:${finding.line} no Explorador de Codigo`
+          `Abrir ${finding.file}:${finding.line} no Explorador de Código`
         ),
         el(
           "button",
@@ -198,20 +209,20 @@ function renderInspectorPane(finding, uiState, callbacks) {
               showToast("Diretiva // hexward-ignore copiada.");
             },
           },
-          "Copiar supressao inline"
+          "Copiar supressão inline"
         )
       )
     ),
-    el("div", { className: "sec-block" }, el("h3", { className: "sec-label" }, "Diagnostico"), el("p", {}, finding.description)),
-    el("div", { className: "sec-block" }, el("h3", { className: "sec-label" }, "Evidencia Sintatica"), renderCodeEvidence(finding.snippet)),
-    el("div", { className: "sec-block" }, el("h3", { className: "sec-label" }, "Recomendacao de Engenharia"), el("p", {}, finding.recommendation)),
+    el("div", { className: "sec-block" }, el("h3", { className: "sec-label" }, "Diagnóstico"), el("p", {}, finding.description)),
+    el("div", { className: "sec-block" }, el("h3", { className: "sec-label" }, "Evidência no Código"), renderCodeEvidence(finding.snippet)),
+    el("div", { className: "sec-block" }, el("h3", { className: "sec-label" }, "Como Resolver"), el("p", {}, finding.recommendation)),
     el(
       "div",
       { className: "sec-block" },
       el(
         "div",
         { className: "sec-block-head" },
-        el("h3", { className: "sec-label" }, cachedRem?.source === "ai" ? `Proposta de Correcao (${cachedRem.model})` : "Proposta de Correcao"),
+        el("h3", { className: "sec-label" }, cachedRem?.source === "ai" ? `Correção Gerada por IA (${cachedRem.model})` : "Correção Sugerida (Antes vs. Depois)"),
         diffToggle
       ),
       cachedRem?.source === "ai" ? el("p", {}, cachedRem.explanation) : null,
@@ -219,7 +230,7 @@ function renderInspectorPane(finding, uiState, callbacks) {
         ? uiState.diffMode === "split"
           ? renderSplitDiff(diffText)
           : renderUnifiedDiff(diffText)
-        : el("div", { className: "empty-placeholder" }, "Clique em 'Gerar Patch Contextual' para sintetizar um exemplo de correcao.")
+        : el("div", { className: "empty-placeholder" }, "Clique no botão roxo 'Corrigir com IA / Auto-Patch' acima para gerar o código corrigido.")
     )
   );
 }

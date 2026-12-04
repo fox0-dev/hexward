@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HEXWARD · AppSec &amp; Architecture Workbench</title>
+  <title>HEXWARD · Check-up de Segurança, IA &amp; Arquitetura</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/workbench.css">
@@ -15,19 +15,19 @@
   <div class="app-shell">
     <aside class="sidebar">
       <div class="sidebar-brand">
-        <div class="brand-cluster" id="brand-home-trigger" title="Voltar a tela inicial">
+        <div class="brand-cluster" id="brand-home-trigger" title="Voltar à tela inicial">
           <span id="brand-logo-slot"></span>
         </div>
         <span class="brand-ver" id="brand-version">v1.0.0</span>
       </div>
 
       <div class="sidebar-section">
-        <div class="sidebar-heading">Espacos de Analise</div>
-        <nav id="sidebar-nav" class="nav-list" aria-label="Navegacao principal"></nav>
+        <div class="sidebar-heading">Espaços de Análise</div>
+        <nav id="sidebar-nav" class="nav-list" aria-label="Navegação principal"></nav>
       </div>
 
       <div class="sidebar-section">
-        <div class="sidebar-heading">Sessoes Recentes</div>
+        <div class="sidebar-heading">Sessões Recentes</div>
       </div>
       <div id="history-list" class="history-wrap"></div>
 
@@ -37,12 +37,12 @@
           <span class="nav-pill">5 passos</span>
         </button>
         <button type="button" class="nav-btn" id="btn-open-glossary">
-          <span class="nav-btn-left">Glossario AppSec</span>
+          <span class="nav-btn-left">Glossário Rápido</span>
           <span class="nav-pill">Ajuda</span>
         </button>
         <button type="button" class="nav-btn" id="btn-ai-settings">
-          <span class="nav-btn-left">Motor LLM / Ollama</span>
-          <span class="nav-pill">Config</span>
+          <span class="nav-btn-left">Configurar IA / Ollama</span>
+          <span class="nav-pill">IA</span>
         </button>
         <button type="button" class="nav-btn" id="btn-theme-toggle">
           <span class="nav-btn-left">Alternar Tema</span>
@@ -55,25 +55,29 @@
       <header class="command-header">
         <form id="scan-form" class="target-bar">
           <div class="mode-switch" role="tablist" aria-label="Modo de entrada">
-            <button type="button" class="mode-pill active" data-mode="local" title="Analisar pasta local deste computador">Local</button>
-            <button type="button" class="mode-pill" data-mode="github" title="Clonar e auditar repositorio publico do GitHub">GitHub</button>
-            <button type="button" class="mode-pill" data-mode="demo" title="Carregar laboratorio vulneravel pronto para demonstracao">Sandbox</button>
-            <button type="button" class="mode-pill" data-mode="self" title="Auditar o proprio codigo-fonte do Hexward (100/100 A+)">Self</button>
+            <button type="button" class="mode-pill active" data-mode="local" title="Analisar pasta deste computador">Pasta PC</button>
+            <button type="button" class="mode-pill" data-mode="github" title="Clonar e auditar repositório público do GitHub">GitHub</button>
+            <button type="button" class="mode-pill" data-mode="demo" title="Carregar projeto vulnerável de demonstração">Demo</button>
+            <button type="button" class="mode-pill" data-mode="self" title="Auditar o próprio HexWard (100/100 A+)">Self</button>
           </div>
 
           <div class="omnibox">
-            <span class="omnibox-tag" id="omnibox-tag">LOCAL</span>
+            <span class="omnibox-tag" id="omnibox-tag">PASTA</span>
             <input
               type="text"
               id="omnibox-input"
               class="omnibox-input"
-              placeholder="Caminho da pasta local ou URL do GitHub"
+              placeholder="Caminho da pasta local ou link do GitHub"
               autocomplete="off"
               spellcheck="false"
             >
           </div>
 
-          <label class="btn btn-ghost btn-sm" title="Executa 100% local ignorando consulta de CVEs no OSV.dev">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-browse-folder" title="Escolher pasta visualmente no computador">
+            Escolher Pasta...
+          </button>
+
+          <label class="btn btn-ghost btn-sm" title="Executa 100% sem internet ignorando consulta de CVEs no OSV.dev">
             <input type="checkbox" id="offline-check">
             <span>Offline</span>
           </label>
@@ -83,15 +87,17 @@
 
         <div class="header-right">
           <div id="export-actions" class="header-right hidden">
-            <button type="button" class="btn btn-ghost btn-sm" data-export="sarif" title="Formato oficial do GitHub Security Code Scanning">SARIF</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-export="md" title="Relatorio executivo em Markdown">Markdown</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-export="json" title="Dados estruturados completos em JSON">JSON</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-export="sarif" title="Exportar SARIF 2.1.0 para GitHub Security">SARIF</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-export="md" title="Baixar relatório em Markdown">Markdown</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-export="json" title="Baixar relatório completo em JSON">JSON</button>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-header-tour" title="Iniciar demonstracao guiada passo a passo">
+          <button type="button" class="btn btn-ai btn-sm" id="btn-header-ai" title="Configurar correção automática de código com IA (Ollama, OpenAI ou Gemini)">
+            <span id="header-ai-label">IA &amp; Auto-Patch</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-header-tour" title="Iniciar passeio guiado passo a passo">
             <span>Tour Guiado</span>
           </button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-palette-trigger">
-            <span>Comandos</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-palette-trigger" title="Busca rápida de comandos e arquivos">
             <kbd>Ctrl+K</kbd>
           </button>
         </div>
@@ -110,13 +116,25 @@
 
   <div id="tour-dock" class="tour-dock hidden" role="region" aria-label="Tour interativo"></div>
 
+  <div id="folder-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="folder-dialog-title">
+    <div class="modal-dialog">
+      <div class="pane-toolbar">
+        <div class="tag-row">
+          <strong id="folder-dialog-title">Escolher Pasta do Projeto no Computador</strong>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-folder-close">Fechar</button>
+        </div>
+      </div>
+      <div id="folder-picker-body" class="folder-picker-body"></div>
+    </div>
+  </div>
+
   <div id="palette-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Paleta de comandos">
     <div class="modal-dialog">
       <input
         type="search"
         id="palette-input"
         class="palette-input"
-        placeholder="Digite um comando, visao ou nome de arquivo..."
+        placeholder="Digite um comando, visão ou nome de arquivo..."
         autocomplete="off"
       >
       <div id="palette-list" class="palette-list"></div>
@@ -127,7 +145,7 @@
     <div class="modal-dialog">
       <div class="pane-toolbar">
         <div class="tag-row">
-          <strong id="glossary-title">Guia Rapido &amp; Glossario AppSec</strong>
+          <strong id="glossary-title">Guia Rápido &amp; Glossário Simplificado</strong>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-glossary-close">Fechar</button>
         </div>
       </div>
@@ -139,36 +157,36 @@
     <div class="modal-dialog">
       <div class="pane-toolbar">
         <div class="tag-row">
-          <strong id="ai-dialog-title">Remediacao Assistida (Ollama / OpenAI / Gemini)</strong>
+          <strong id="ai-dialog-title">Central de IA &amp; Auto-Correção de Código</strong>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-ai-close">Fechar</button>
         </div>
       </div>
       <form id="ai-form" class="form-stack">
         <label class="form-field">
-          <span>Provedor</span>
+          <span>Motor de Correção</span>
           <select id="ai-provider" class="select-ctrl">
-            <option value="none">Desativado (Patches Deterministicos Offline)</option>
-            <option value="ollama">Ollama Local (127.0.0.1:11434)</option>
-            <option value="openai">OpenAI / Compativel</option>
+            <option value="none">Patches Instantâneos Offline (Sem chave de API)</option>
+            <option value="ollama">Ollama Local Gratuito (127.0.0.1:11434)</option>
+            <option value="openai">OpenAI / ChatGPT (API compatível)</option>
             <option value="gemini">Google Gemini</option>
           </select>
         </label>
         <label class="form-field">
-          <span>Modelo</span>
-          <input type="text" id="ai-model" class="input-ctrl" placeholder="Ex.: qwen2.5-coder:7b ou gpt-4o-mini">
+          <span>Modelo da IA</span>
+          <input type="text" id="ai-model" class="input-ctrl" placeholder="Ex.: qwen2.5-coder:7b, llama3, gpt-4o-mini ou gemini-2.5-flash">
           <small id="ollama-hint" class="mono text-ok"></small>
         </label>
         <label class="form-field">
           <span>Endpoint Customizado (opcional)</span>
-          <input type="text" id="ai-baseurl" class="input-ctrl" placeholder="Padrao do provedor">
+          <input type="text" id="ai-baseurl" class="input-ctrl" placeholder="Deixe em branco para usar o padrão oficial">
         </label>
         <label class="form-field">
-          <span>API Key (mantida apenas no sessionStorage desta aba)</span>
-          <input type="password" id="ai-apikey" class="input-ctrl" autocomplete="off">
+          <span>Chave de API (guardada só na memória desta aba, nunca salva em disco)</span>
+          <input type="password" id="ai-apikey" class="input-ctrl" placeholder="Opcional para Ollama local" autocomplete="off">
         </label>
         <div class="tag-row">
           <span></span>
-          <button type="submit" class="btn btn-primary">Salvar Preferencias</button>
+          <button type="submit" class="btn btn-ai">Ativar Motor de IA</button>
         </div>
       </form>
     </div>

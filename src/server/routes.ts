@@ -5,6 +5,7 @@ import { runProjectScanWithSources } from "../core/scanner";
 import { toMarkdownReport, toSarifReport } from "../reporters/sarif";
 import { AiProviderConfig, ScanReport } from "../types";
 import { cloneGitHubRepoShallow } from "../utils/git-clone";
+import { listLocalDirectories } from "./dir-browser";
 import { isSameOriginPost, readJsonBody, SECURITY_HEADERS, sendJson, serveStaticAsset } from "./http-helpers";
 
 interface CachedSession {
@@ -223,6 +224,12 @@ function dispatchApiGet(
 
   if (pathname === "/api/file") {
     handleFileSourceEndpoint(parsedUrl, res);
+    return true;
+  }
+
+  if (pathname === "/api/fs/dirs") {
+    const dirParam = parsedUrl.searchParams.get("path") || undefined;
+    sendJson(res, 200, listLocalDirectories(dirParam));
     return true;
   }
 

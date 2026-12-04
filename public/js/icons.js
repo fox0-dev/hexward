@@ -65,6 +65,13 @@ const ICON_PATHS = {
     ["path", { d: "M6 9v12" }],
     ["path", { d: "M18 9a9 9 0 0 1-9 9" }],
   ],
+  folder: [
+    ["path", { d: "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" }],
+  ],
+  spark: [
+    ["path", { d: "M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z" }],
+    ["path", { d: "M19 3v4M17 5h4" }],
+  ],
 };
 
 export function icon(name, size = 16) {

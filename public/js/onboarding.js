@@ -2,85 +2,85 @@ import { clearNode, el } from "./dom.js";
 
 const VIEW_GUIDES = {
   overview: {
-    tag: "Como ler este painel",
-    text: "Clique nos contadores de severidade para filtrar vulnerabilidades, marque itens no Simulador What-If para recalcular a nota na hora ou clique no Mapa de Calor para abrir o codigo.",
+    tag: "Dica Rápida",
+    text: "Clique nos números de alertas para filtrar, marque caixas no Simulador de Nota para ver sua pontuação subir na hora ou clique em um bloco do Mapa de Calor.",
   },
   findings: {
-    tag: "Inspetor & Patches",
-    text: "Selecione um achado a esquerda para ver a linha exata, a classificacao CWE/OWASP e comparar o codigo vulneravel com a correcao lado a lado (offline ou via IA).",
+    tag: "IA & Auto-Patch",
+    text: "Clique em uma falha à esquerda para ver o código Antes e Depois. Use o botão roxo 'Corrigir com IA' para gerar correções via Ollama local, ChatGPT, Gemini ou offline.",
   },
   explorer: {
-    tag: "Arvore de Codigo",
-    text: "Navegue pelos arquivos auditados. Linhas destacadas possuem apontamentos ativos — clique no marcador da linha para abrir o diagnostico completo.",
+    tag: "Leitor de Código",
+    text: "Clique em qualquer arquivo na árvore à esquerda. As linhas vermelhas mostram exatamente onde há risco — clique em 'Ver Patch' para corrigir.",
   },
   architecture: {
-    tag: "Qualidade Estrutural",
-    text: "Avalia funcoes com alta Complexidade Ciclomatica (muitos desvios if/loop), modulos monoliticos acima de 450 linhas e blocos duplicados entre arquivos.",
+    tag: "Organização",
+    text: "Mostra arquivos grandes demais (> 450 linhas), funções difíceis de manter e trechos de código copiados e colados entre arquivos.",
   },
   dependencies: {
-    tag: "Supply-Chain & CVEs",
-    text: "Lista pacotes de package.json e requirements.txt, destaca versoes soltas (* / latest), scripts postinstall suspeitos e falhas publicadas no OSV.dev.",
+    tag: "Bibliotecas",
+    text: "Lista todos os pacotes instalados no projeto e avisa se algum possui brechas conhecidas na base mundial OSV.dev.",
   },
 };
 
 const GLOSSARY_ENTRIES = [
   {
-    term: "SAST via AST (Arvore Sintatica Abstrata)",
-    badge: "Seguranca",
-    desc: "Em vez de depender apenas de expressoes regulares frageis, o Hexward converte JavaScript/TypeScript em nos sintaticos reais para identificar SQL Injection, Command Injection, eval(), XSS e comparacoes inseguras de tokens.",
+    term: "Correção com IA (Ollama, OpenAI e Gemini)",
+    badge: "IA Integrada",
+    desc: "Você pode conectar grátis o Ollama rodando no seu próprio PC (sem enviar código para a nuvem), usar uma chave da OpenAI/Gemini ou usar os patches instantâneos offline já inclusos.",
   },
   {
-    term: "Entropia de Shannon (Caca a Segredos)",
-    badge: "H >= 3.75",
-    desc: "Mede o grau de aleatoriedade matematica (em bits por caractere) de strings atribuidas a variaveis de senha, chave ou token, capturando credenciais reais mesmo quando nao seguem prefixos conhecidos.",
+    term: "SAST via Árvore Sintática (AST)",
+    badge: "Segurança",
+    desc: "O HexWard lê a estrutura real do código para achar brechas graves como SQL Injection (invasão de banco de dados), execução de comandos no servidor e XSS.",
   },
   {
-    term: "Simulador de Impacto (What-If)",
+    term: "Caça a Senhas por Entropia de Shannon",
+    badge: "Segredos",
+    desc: "Calcula matematicamente a aleatoriedade das palavras no código para encontrar senhas, chaves de API e tokens esquecidos dentro dos arquivos.",
+  },
+  {
+    term: "Simulador de Nota ao Vivo (0 a 100)",
     badge: "Interativo",
-    desc: "Permite marcar apontamentos na Visao Executiva ou alterar o status de triagem para 'Mitigado' e descobrir instantaneamente para qual nota e conceito (F ate A+) o projeto subira.",
+    desc: "Na Visão Executiva, você pode marcar quais falhas pretende consertar e descobrir na hora para qual nota e conceito (de F até A+) seu projeto vai subir.",
   },
   {
-    term: "Complexidade Ciclomatica & Clones",
-    badge: "Arquitetura",
-    desc: "Conta quantos caminhos independentes existem dentro de cada funcao (limite saudavel <= 20) e localiza trechos identicos copiados entre arquivos via janela deslizante de hashes.",
+    term: "Complexidade & Código Duplicado",
+    badge: "Organização",
+    desc: "Mede se alguma função tem desvios demais (difícil de dar manutenção) e encontra blocos de código repetidos em arquivos diferentes.",
   },
   {
-    term: "Auditoria OSV.dev & Supply-Chain",
-    badge: "Pacotes",
-    desc: "Consulta em lote a base aberta OSV.dev para apontar CVEs conhecidas nas versoes instaladas e inspeciona scripts automaticos preinstall/postinstall que executam comandos de rede.",
-  },
-  {
-    term: "Exportacao SARIF 2.1.0",
-    badge: "CI / GitHub",
-    desc: "Padrao oficial aceito pela aba Security (Code Scanning) do GitHub e IDEs modernas para exibir alertas diretamente nas linhas dos Pull Requests.",
+    term: "Dependências OSV.dev & SARIF",
+    badge: "Pacotes & GitHub",
+    desc: "Verifica se bibliotecas de terceiros têm falhas públicas conhecidas e exporta no formato SARIF 2.1.0 aceito pela aba Security do GitHub.",
   },
 ];
 
 const TOUR_STEPS = [
   {
     nav: "overview",
-    title: "Visao Executiva, Radar e Simulador What-If",
-    body: "Aqui voce enxerga a nota geral (0 a 100, conceito F ate A+) e o equilibrio nos 5 eixos. Experimente marcar caixas no 'Simulador de Impacto' abaixo para ver a nota subir ao vivo.",
+    title: "Visão Executiva e Simulador de Nota ao Vivo",
+    body: "Veja a nota de 0 a 100 (conceito F até A+) e o Radar de segurança. Experimente marcar caixas no 'Simulador de Nota' abaixo para ver a pontuação subir na hora!",
   },
   {
     nav: "findings",
-    title: "Inspetor de Vulnerabilidades com Diff Lado a Lado",
-    body: "Cada falha exibe explicacao direta, referencia CWE/OWASP, trecho exato do codigo e proposta de correcao em modo Lado a Lado ou Unified (offline imediato ou via Ollama/OpenAI/Gemini).",
+    title: "Correção Assistida por IA e Comparação Lado a Lado",
+    body: "Aqui está cada problema explicado em português claro, com o código Antes e Depois lado a lado. Use o botão roxo 'Corrigir com IA' para usar Ollama local, ChatGPT ou Gemini.",
   },
   {
     nav: "explorer",
-    title: "Explorador de Codigo-Fonte Integrado",
-    body: "Inspecione qualquer arquivo do projeto local ou clonado do GitHub sem sair do navegador, com marcadores diretos nas linhas onde os riscos foram detectados.",
+    title: "Explorador de Código Integrado",
+    body: "Leia qualquer arquivo do projeto (local ou do GitHub) direto aqui, com destaque automático nas linhas onde foram encontrados problemas.",
   },
   {
     nav: "architecture",
-    title: "Saude Arquitetural e Detector de Codigo Duplicado",
-    body: "Alem de seguranca, o Hexward mede a complexidade ciclomatica de cada funcao, aponta arquivos monoliticos e mostra lado a lado blocos de codigo repetidos.",
+    title: "Organização do Projeto e Código Repetido",
+    body: "Descubra rapidamente quais arquivos estão inchados ou complexos demais e veja lado a lado trechos duplicados.",
   },
   {
     nav: "dependencies",
-    title: "Inventario de Dependencias, OSV.dev e Exportacao SARIF",
-    body: "Confira todos os pacotes auditados e use os botoes SARIF, Markdown ou JSON no topo direito para integrar com pipelines CI/CD e GitHub Code Scanning.",
+    title: "Bibliotecas Externas e Exportação para o GitHub",
+    body: "Confira se algum pacote instalado tem falhas conhecidas e use os botões SARIF, Markdown ou JSON no topo direito para salvar seu relatório.",
   },
 ];
 
@@ -102,17 +102,8 @@ export function createContextGuideBar(viewId, hiddenGuides, callbacks) {
       "div",
       { className: "context-guide-actions" },
       el("button", { type: "button", className: "btn btn-ghost btn-sm", onClick: callbacks.onStartTour }, "Tour Guiado"),
-      el("button", { type: "button", className: "btn btn-ghost btn-sm", onClick: callbacks.onOpenGlossary }, "Glossario"),
-      el(
-        "button",
-        {
-          type: "button",
-          className: "btn btn-ghost btn-sm",
-          title: "Ocultar dica desta aba",
-          onClick: () => callbacks.onDismiss(viewId),
-        },
-        "Entendi"
-      )
+      el("button", { type: "button", className: "btn btn-ghost btn-sm", onClick: callbacks.onOpenGlossary }, "Glossário"),
+      el("button", { type: "button", className: "btn btn-ghost btn-sm", onClick: () => callbacks.onDismiss(viewId) }, "Ocultar")
     )
   );
 }
@@ -124,12 +115,7 @@ export function populateGlossaryModal(listContainer) {
       el(
         "div",
         { className: "glossary-item" },
-        el(
-          "div",
-          { className: "glossary-item-head" },
-          el("strong", {}, item.term),
-          el("span", { className: "badge-sev badge-low" }, item.badge)
-        ),
+        el("div", { className: "glossary-item-head" }, el("strong", {}, item.term), el("span", { className: "badge-sev badge-low" }, item.badge)),
         el("p", {}, item.desc)
       )
     );
@@ -150,8 +136,8 @@ export function renderTourDock(dockEl, stepIndex, handlers) {
     el(
       "div",
       { className: "tour-dock-top" },
-      el("span", { className: "tour-step-pill" }, `TOUR INTERATIVO · PASSO ${stepIndex + 1} DE ${TOUR_STEPS.length}`),
-      el("button", { type: "button", className: "btn btn-ghost btn-sm", onClick: handlers.onClose }, "Encerrar")
+      el("span", { className: "tour-step-pill" }, `TOUR GUIADO · PASSO ${stepIndex + 1} DE ${TOUR_STEPS.length}`),
+      el("button", { type: "button", className: "btn btn-ghost btn-sm", onClick: handlers.onClose }, "Fechar Tour")
     )
   );
   dockEl.appendChild(el("h4", {}, step.title));
@@ -178,13 +164,9 @@ export function renderTourDock(dockEl, stepIndex, handlers) {
               className: "btn btn-primary btn-sm",
               onClick: () => handlers.onStep(stepIndex + 1, TOUR_STEPS[stepIndex + 1].nav),
             },
-            "Proximo espaco"
+            "Próximo passo"
           )
-        : el(
-            "button",
-            { type: "button", className: "btn btn-primary btn-sm", onClick: handlers.onClose },
-            "Concluir Tour"
-          )
+        : el("button", { type: "button", className: "btn btn-primary btn-sm", onClick: handlers.onClose }, "Concluir")
     )
   );
 }
@@ -196,11 +178,11 @@ export function getTourStepNav(stepIndex) {
 export function startScanTelemetry(barEl) {
   if (!barEl) return () => {};
   const stages = [
-    "1. Arvore AST & Poliglota",
-    "2. Entropia de Shannon",
-    "3. Complexidade & Clones",
-    "4. Supply-Chain OSV.dev",
-    "5. Calculo de Score",
+    "1. Lendo estrutura do código",
+    "2. Caçando senhas expostas",
+    "3. Avaliando organização",
+    "4. Checando bibliotecas",
+    "5. Calculando nota final",
   ];
   let idx = 0;
   barEl.classList.remove("hidden");
@@ -213,7 +195,7 @@ export function startScanTelemetry(barEl) {
       row.appendChild(el("span", { className: cls }, i < idx ? `[OK] ${label}` : label));
     });
     barEl.appendChild(row);
-    barEl.appendChild(el("span", { className: "text-low" }, "Inspecionando em memoria..."));
+    barEl.appendChild(el("span", { className: "text-low" }, "Analisando localmente..."));
   };
 
   paint();
