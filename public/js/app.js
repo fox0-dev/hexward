@@ -4,7 +4,7 @@ import {
 } from "./api.js";
 import { clearNode, showToast } from "./dom.js";
 import {
-  handleAiConfigSubmit, openAiConfigModal, openFolderPickerModal, refreshAiHeaderBadge,
+  decorateSidebarFooterIcons, handleAiConfigSubmit, openAiConfigModal, openFolderPickerModal, refreshAiHeaderBadge,
 } from "./folder-modal.js";
 import {
   createContextGuideBar, getTourStepNav, populateGlossaryModal, renderTourDock, startScanTelemetry,
@@ -420,6 +420,7 @@ function bindGlobalListeners() {
 async function bootstrap() {
   applyTheme(state.theme);
   refreshAiHeaderBadge(refs.headerAiLabel);
+  decorateSidebarFooterIcons();
   refs.brandLogoSlot.appendChild(createBrandWordmark(23));
   bindGlobalListeners();
 

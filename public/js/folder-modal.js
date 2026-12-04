@@ -8,6 +8,19 @@ export function refreshAiHeaderBadge(labelEl) {
   labelEl.textContent = cfg ? `IA Ativa: ${cfg.provider.toUpperCase()}` : "IA & Auto-Patch";
 }
 
+export function decorateSidebarFooterIcons() {
+  const pairs = [
+    ["btn-start-tour", "play"],
+    ["btn-open-glossary", "search"],
+    ["btn-ai-settings", "spark"],
+    ["btn-theme-toggle", "sun"],
+  ];
+  for (const [id, ic] of pairs) {
+    const left = document.querySelector(`#${id} .nav-btn-left`);
+    if (left && !left.querySelector("svg")) left.prepend(icon(ic, 15));
+  }
+}
+
 export function openAiConfigModal(aiModalEl) {
   const cfg = loadAiConfig();
   document.getElementById("ai-provider").value = cfg?.provider || "none";

@@ -29,9 +29,9 @@ export function renderLaunchpad(container, uiInfo, actions) {
 
   const tabs = [
     { id: "local", label: "Pasta do PC", ic: "folder" },
-    { id: "github", label: "Link do GitHub", ic: "git" },
-    { id: "demo", label: "Projeto Demo (Teste Rápido)", ic: "play" },
-    { id: "self", label: "Próprio HexWard (100/100)", ic: "shield" },
+    { id: "github", label: "GitHub", ic: "git" },
+    { id: "demo", label: "Projeto Demo", ic: "play" },
+    { id: "self", label: "Auto-Teste A+", ic: "shield" },
   ].map((t) =>
     el(
       "button",

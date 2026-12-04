@@ -142,8 +142,8 @@ export function createRadarChart(scores) {
         y: y.toFixed(1),
         "text-anchor": "middle",
         "dominant-baseline": "middle",
-        fill: "#93a1b7",
-        "font-size": "10",
+        fill: "var(--text-secondary)",
+        "font-size": "10.5",
         "font-family": "ui-monospace, monospace",
       },
       `${a.label} ${a.val}`
@@ -234,10 +234,10 @@ export function createHotspotTreemap(filesIndex, onOpenFile) {
     return el("div", { className: "empty-placeholder" }, "Nenhum arquivo indexado.");
   }
 
-  const cols = 4;
-  const cellW = 210;
-  const cellH = 62;
-  const gap = 6;
+  const cols = items.length === 1 ? 1 : 2;
+  const cellW = 224;
+  const cellH = 56;
+  const gap = 8;
   const rowsCount = Math.ceil(items.length / cols);
   const svgW = cols * cellW + (cols - 1) * gap;
   const svgH = rowsCount * cellH + (rowsCount - 1) * gap;
@@ -248,17 +248,17 @@ export function createHotspotTreemap(filesIndex, onOpenFile) {
     const x = col * (cellW + gap);
     const y = row * (cellH + gap);
 
-    let fill = "#172030";
-    let border = "#293548";
+    let fill = "var(--bg-elevated)";
+    let border = "var(--border-strong)";
     if (item.highestSeverity === "critical" || item.highestSeverity === "high") {
-      fill = "rgba(244, 63, 94, 0.22)";
-      border = "#f43f5e";
+      fill = "var(--sev-critical-bg)";
+      border = "var(--sev-critical)";
     } else if (item.findingsCount > 0 || item.maxComplexity > 18) {
-      fill = "rgba(234, 179, 8, 0.18)";
-      border = "#eab308";
+      fill = "var(--sev-medium-bg)";
+      border = "var(--sev-medium)";
     } else {
-      fill = "rgba(16, 185, 129, 0.12)";
-      border = "rgba(16, 185, 129, 0.45)";
+      fill = "var(--ok-bg)";
+      border = "var(--ok)";
     }
 
     const shortName = item.file.length > 26 ? `...${item.file.slice(-24)}` : item.file;
@@ -266,11 +266,11 @@ export function createHotspotTreemap(filesIndex, onOpenFile) {
       "g",
       { class: "treemap-rect", onClick: () => onOpenFile(item.file) },
       svgEl("rect", { x: String(x), y: String(y), width: String(cellW), height: String(cellH), rx: "6", fill, stroke: border, "stroke-width": "1.2" }),
-      svgEl("text", { x: String(x + 10), y: String(y + 23), fill: "#e8eef7", "font-size": "11.5", "font-family": "ui-monospace, monospace", "font-weight": "600" }, shortName),
+      svgEl("text", { x: String(x + 11), y: String(y + 22), fill: "var(--text-primary)", "font-size": "12", "font-family": "ui-monospace, monospace", "font-weight": "600" }, shortName),
       svgEl(
         "text",
-        { x: String(x + 10), y: String(y + 44), fill: "#93a1b7", "font-size": "10.5", "font-family": "ui-monospace, monospace" },
-        `${item.lines} loc · cc:${item.maxComplexity} · ${item.findingsCount} achados`
+        { x: String(x + 11), y: String(y + 41), fill: "var(--text-secondary)", "font-size": "11", "font-family": "ui-monospace, monospace" },
+        `${item.lines} loc · cc:${item.maxComplexity} · ${item.findingsCount} alerta(s)`
       )
     );
   });

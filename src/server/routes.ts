@@ -20,6 +20,11 @@ function storeSession(
   report: ScanReport,
   sources: Map<string, { language: string; lines: string[] }>
 ): void {
+  for (const [id, entry] of sessionCache.entries()) {
+    if (entry.report.targetPath === report.targetPath) {
+      sessionCache.delete(id);
+    }
+  }
   if (sessionCache.size >= MAX_CACHED_SESSIONS) {
     const oldestKey = sessionCache.keys().next().value;
     if (oldestKey) sessionCache.delete(oldestKey);

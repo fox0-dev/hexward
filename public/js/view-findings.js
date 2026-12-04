@@ -17,17 +17,39 @@ function renderSplitDiff(diffText) {
   const lines = String(diffText || "").split(/\r?\n/);
   const leftRows = [];
   const rightRows = [];
+  let delBuf = [];
+  let addBuf = [];
+
+  const flushHunk = () => {
+    const max = Math.max(delBuf.length, addBuf.length);
+    for (let i = 0; i < max; i++) {
+      leftRows.push(
+        i < delBuf.length
+          ? el("div", { className: "diff-row diff-del" }, delBuf[i])
+          : el("div", { className: "diff-row" }, " ")
+      );
+      rightRows.push(
+        i < addBuf.length
+          ? el("div", { className: "diff-row diff-add" }, addBuf[i])
+          : el("div", { className: "diff-row" }, " ")
+      );
+    }
+    delBuf = [];
+    addBuf = [];
+  };
 
   for (const line of lines) {
     if (line.startsWith("-")) {
-      leftRows.push(el("div", { className: "diff-row diff-del" }, line.slice(1).trimStart()));
+      delBuf.push(line.slice(1).trimStart());
     } else if (line.startsWith("+")) {
-      rightRows.push(el("div", { className: "diff-row diff-add" }, line.slice(1).trimStart()));
+      addBuf.push(line.slice(1).trimStart());
     } else {
-      leftRows.push(el("div", { className: "diff-row" }, line));
-      rightRows.push(el("div", { className: "diff-row" }, line));
+      flushHunk();
+      leftRows.push(el("div", { className: "diff-row" }, line || " "));
+      rightRows.push(el("div", { className: "diff-row" }, line || " "));
     }
   }
+  flushHunk();
 
   return el(
     "div",

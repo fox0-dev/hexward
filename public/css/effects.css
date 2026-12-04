@@ -20,13 +20,30 @@
   background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
 }
 
-.brand-wordmark-svg { display: block; color: var(--text-primary); cursor: pointer; }
+.brand-wordmark-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  user-select: none;
+}
+.brand-shield-svg { display: block; flex-shrink: 0; }
+.brand-wordmark-text {
+  font-family: var(--font-sans);
+  font-weight: 800;
+  font-size: 15.5px;
+  letter-spacing: 0.09em;
+  line-height: 1;
+  color: var(--text-primary);
+}
+.brand-wordmark-text[data-size="lg"] { font-size: 19px; }
+.brand-wordmark-x { color: var(--accent); }
 
 @keyframes corePulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.84); }
 }
-.brand-core-pulse { transform-origin: 18px 18px; animation: corePulse 2.8s ease-in-out infinite; }
+.brand-core-pulse { transform-origin: 16px 16px; animation: corePulse 2.8s ease-in-out infinite; }
 
 @keyframes stageFadeIn {
   from { opacity: 0; transform: translateY(6px); }
@@ -70,7 +87,19 @@
   gap: 10px;
   box-shadow: 0 8px 26px rgba(88, 28, 135, 0.16);
 }
-.ai-spotlight-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ai-spotlight-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow: hidden;
+}
+.ai-spotlight-head .mono {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
 .ai-badge-glow {
   font-family: var(--font-mono);
   font-size: 10px;
