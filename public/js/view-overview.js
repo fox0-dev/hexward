@@ -7,6 +7,7 @@ import {
 } from "./charts.js";
 import { clearNode, el } from "./dom.js";
 import { icon } from "./icons.js";
+import { createBrandWordmark } from "./wordmark.js";
 
 export function renderLaunchpad(container, actions) {
   clearNode(container);
@@ -17,21 +18,49 @@ export function renderLaunchpad(container, actions) {
     el(
       "div",
       {},
-      el("h1", {}, "Auditoria estatica interativa de seguranca, segredos e arquitetura"),
+      el("div", { className: "toolbar-row" }, createBrandWordmark(28), el("span", { className: "badge-sev badge-low" }, "100% LOCAL · ZERO SUBDEPENDENCIAS")),
+      el("h1", {}, "Plataforma interativa de auditoria AppSec, caca a segredos e arquitetura"),
       el(
         "p",
         {},
-        "Inspecione projetos locais ou repositorios publicos do GitHub via arvore sintatica (AST), entropia de Shannon, deteccao de clones e vulnerabilidades OSV."
+        "Analise repositorios locais ou do GitHub em milissegundos usando arvore sintatica (AST), entropia matematica de Shannon, complexidade ciclomatica e base OSV.dev — com simulador de nota e patches lado a lado."
       ),
       el(
         "div",
         { className: "launchpad-cta-row" },
-        el("button", { type: "button", className: "btn btn-primary", onClick: actions.onRunDemo }, icon("play", 14), "Carregar Sandbox Vulneravel (Demo)"),
-        el("button", { type: "button", className: "btn btn-secondary", onClick: actions.onRunSelf }, icon("shield", 14), "Executar Auto-Auditoria (100/100)"),
-        el("button", { type: "button", className: "btn btn-ghost", onClick: actions.onOpenPalette }, "Paleta de Comandos", el("kbd", {}, "Ctrl+K"))
+        el("button", { type: "button", className: "btn btn-primary", onClick: actions.onStartTour }, icon("play", 14), "Iniciar Demonstracao Guiada (5 passos)"),
+        el("button", { type: "button", className: "btn btn-secondary", onClick: actions.onRunDemo }, icon("shield", 14), "Abrir Sandbox Vulneravel"),
+        el("button", { type: "button", className: "btn btn-secondary", onClick: actions.onRunSelf }, "Auto-Auditoria (100/100 A+)"),
+        el("button", { type: "button", className: "btn btn-ghost", onClick: actions.onOpenGlossary }, "Glossario AppSec")
       )
     ),
     createRadarChart({ overall: 100, security: 100, secrets: 100, architecture: 100, dependencies: 100 })
+  );
+
+  const quickSteps = el(
+    "div",
+    { className: "quickstart-strip" },
+    el(
+      "div",
+      { className: "step-guide-card" },
+      el("span", { className: "step-num-badge" }, "PASSO 01 · ENTRADA SIMPLES"),
+      el("h3", {}, "Escolha um projeto ou rode o Sandbox"),
+      el("p", {}, "Use a barra superior para apontar uma pasta local, colar o link de qualquer repositorio publico do GitHub ou testar imediatamente com o laboratorio vulneravel integrado.")
+    ),
+    el(
+      "div",
+      { className: "step-guide-card" },
+      el("span", { className: "step-num-badge" }, "PASSO 02 · DIAGNOSTICO VISUAL"),
+      el("h3", {}, "Entenda o risco e simule correcoes"),
+      el("p", {}, "Navegue pelo Radar de 5 eixos, clique no Mapa de Calor para abrir os arquivos criticos e marque itens no Simulador What-If para ver sua nota subir na hora.")
+    ),
+    el(
+      "div",
+      { className: "step-guide-card" },
+      el("span", { className: "step-num-badge" }, "PASSO 03 · REMEDIACAO & CI/CD"),
+      el("h3", {}, "Compare patches e exporte SARIF"),
+      el("p", {}, "Visualize correcoes em modo Split Diff (offline deterministico ou via Ollama/OpenAI/Gemini) e exporte relatorios SARIF 2.1.0 para o GitHub Code Scanning.")
+    )
   );
 
   const cards = el(
@@ -40,24 +69,24 @@ export function renderLaunchpad(container, actions) {
     el(
       "button",
       { type: "button", className: "cap-card", onClick: actions.onRunDemo },
-      el("div", { className: "cap-card-head" }, el("span", {}, "SAST AST & Segredos"), el("span", { className: "badge-sev badge-critical" }, "OWASP")),
-      el("p", {}, "Detecta SQLi, RCE, XSS, webhooks sem validacao HMAC, timing attacks e credenciais por entropia.")
+      el("div", { className: "cap-card-head" }, el("span", {}, "SAST via AST & Entropia"), el("span", { className: "badge-sev badge-critical" }, "OWASP + CWE")),
+      el("p", {}, "Detecta SQL Injection, Command Injection, XSS, timing attacks e chaves expostas por calculo de bits de entropia.")
     ),
     el(
       "button",
       { type: "button", className: "cap-card", onClick: () => actions.onFocusMode("github") },
-      el("div", { className: "cap-card-head" }, el("span", {}, "Scan Direto do GitHub"), el("span", { className: "badge-sev badge-low" }, "REMOTO")),
-      el("p", {}, "Cole qualquer URL publica do GitHub na barra superior para clonar de forma isolada e auditar em segundos.")
+      el("div", { className: "cap-card-head" }, el("span", {}, "Auditoria Direta do GitHub"), el("span", { className: "badge-sev badge-low" }, "CLONE ISOLADO")),
+      el("p", {}, "Clique aqui, cole a URL de um repositorio publico e inspecione toda a arvore de codigo sem sujar seu diretorio de trabalho.")
     ),
     el(
       "button",
       { type: "button", className: "cap-card", onClick: actions.onOpenAi },
-      el("div", { className: "cap-card-head" }, el("span", {}, "Diff Split & Remediacao LLM"), el("span", { className: "badge-sev badge-ok" }, "LOCAL / API")),
-      el("p", {}, "Compare patches em modo Unified ou Side-by-Side usando regras deterministicas, Ollama local, OpenAI ou Gemini.")
+      el("div", { className: "cap-card-head" }, el("span", {}, "Patches Offline ou via LLM"), el("span", { className: "badge-sev badge-ok" }, "OLLAMA / API")),
+      el("p", {}, "Funciona 100% sem chave de API com patches de referencia instantaneos, ou conecta ao seu Ollama local, OpenAI ou Gemini.")
     )
   );
 
-  container.appendChild(el("div", { className: "launchpad-grid" }, hero, cards));
+  container.appendChild(el("div", { className: "launchpad-grid" }, hero, quickSteps, cards));
 }
 
 export function renderOverviewDashboard(container, report, simulatedSet, callbacks) {
@@ -69,7 +98,12 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
   const postureCard = el(
     "div",
     { className: "panel-card" },
-    el("div", { className: "panel-title-row" }, el("h3", { className: "panel-title" }, "Postura de Seguranca"), el("span", { className: "badge-sev badge-info" }, `${s.durationMs}ms`)),
+    el(
+      "div",
+      { className: "panel-title-row" },
+      el("h3", { className: "panel-title" }, "Postura de Seguranca"),
+      el("span", { className: "badge-sev badge-info", title: "Tempo total de inspecao estatica" }, `${s.durationMs}ms`)
+    ),
     el(
       "div",
       { className: "posture-flex" },
@@ -80,8 +114,8 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
         el("h2", {}, report.targetName),
         el("div", { className: "posture-sub" }, `${s.totalFiles} arquivos · ${s.totalLines} linhas`),
         delta > 0
-          ? el("span", { className: "badge-sev badge-ok" }, `Simulacao: +${delta} pts (Original: ${report.score.overall})`)
-          : el("span", { className: "badge-sev badge-info" }, `Conceito Base: ${report.score.grade}`)
+          ? el("span", { className: "badge-sev badge-ok" }, `Simulacao: +${delta} pts (Base: ${report.score.overall})`)
+          : el("span", { className: "badge-sev badge-info" }, `Conceito Atual: ${report.score.grade}`)
       )
     )
   );
@@ -89,7 +123,12 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
   const radarCard = el(
     "div",
     { className: "panel-card" },
-    el("div", { className: "panel-title-row" }, el("h3", { className: "panel-title" }, "Equilibrio por Dominio")),
+    el(
+      "div",
+      { className: "panel-title-row" },
+      el("h3", { className: "panel-title" }, "Equilibrio por Dominio"),
+      el("span", { className: "info-hint", title: "Media ponderada: SAST (38%), Segredos (30%), Arquitetura (18%) e Dependencias (14%)" }, "?")
+    ),
     createRadarChart(projected)
   );
 
@@ -101,7 +140,12 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
   ].map((item) =>
     el(
       "button",
-      { type: "button", className: "sev-kpi-btn", onClick: () => callbacks.onJumpSeverity(item.key) },
+      {
+        type: "button",
+        className: "sev-kpi-btn",
+        title: `Filtrar apontamentos de severidade ${item.label}`,
+        onClick: () => callbacks.onJumpSeverity(item.key),
+      },
       el("span", { className: `sev-kpi-val ${item.cls}` }, String(item.val)),
       el("span", { className: "sev-kpi-lbl" }, item.label)
     )
@@ -110,7 +154,7 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
   const distCard = el(
     "div",
     { className: "panel-card" },
-    el("div", { className: "panel-title-row" }, el("h3", { className: "panel-title" }, "Distribuicao de Severidade & Linguagens")),
+    el("div", { className: "panel-title-row" }, el("h3", { className: "panel-title" }, "Severidades (Clique p/ Filtrar) & Linguagens")),
     el("div", { className: "sev-kpi-grid" }, ...sevBtns),
     createLanguageBar(s.languages)
   );
@@ -146,12 +190,12 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
       el(
         "span",
         { className: `sim-header-delta ${delta > 0 ? "text-ok" : ""}` },
-        delta > 0 ? `Score Projetado: ${projected.overall}/100 (${projected.grade})` : "Marque itens para simular correcao"
+        delta > 0 ? `Nota Projetada: ${projected.overall}/100 (${projected.grade})` : "Marque itens para simular a correcao"
       )
     ),
     report.findings.length
       ? el("div", { className: "sim-list" }, ...simItems)
-      : el("div", { className: "empty-placeholder" }, "Zero vulnerabilidades pendentes. Pontuacao maxima atingida.")
+      : el("div", { className: "empty-placeholder" }, "Zero vulnerabilidades pendentes. Pontuacao maxima 100/100 (A+) atingida.")
   );
 
   const treemapCard = el(
@@ -160,7 +204,7 @@ export function renderOverviewDashboard(container, report, simulatedSet, callbac
     el(
       "div",
       { className: "panel-title-row" },
-      el("h3", { className: "panel-title" }, "Mapa de Calor dos Arquivos (Clique para Abrir Codigo)"),
+      el("h3", { className: "panel-title" }, "Mapa de Calor (Clique no Bloco para Ler o Codigo)"),
       el("span", { className: "code-pill" }, `${report.filesIndex.length} arquivos`)
     ),
     createHotspotTreemap(report.filesIndex, callbacks.onOpenFile)

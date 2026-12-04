@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 240" width="100%" height="100%" role="img" aria-label="Fluxo de inspecao do Hexward">
+  <style>
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+    .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  </style>
+
+  <rect width="1140" height="240" rx="12" fill="#090b10" stroke="#1e2636" stroke-width="1.5"/>
+
+  <!-- Etapa 1 -->
+  <g transform="translate(24, 24)">
+    <rect width="248" height="192" rx="9" fill="#121722" stroke="#263349"/>
+    <rect width="248" height="32" rx="9" fill="#172030"/>
+    <text x="14" y="20" class="mono" font-size="10.5" font-weight="700" fill="#38bdf8">01 · FONTES DE ENTRADA</text>
+    <g transform="translate(14, 48)" class="sans" font-size="12.5" fill="#e8eef7">
+      <text x="0" y="14" font-weight="600">Diretório Local ou Monorepo</text>
+      <text x="0" y="32" font-size="11.5" fill="#93a1b7">JS, TS, JSX, TSX, Python, Shell, Docker</text>
+      <line x1="0" y1="48" x2="220" y2="48" stroke="#1e2636"/>
+      <text x="0" y="68" font-weight="600">URL Pública do GitHub</text>
+      <text x="0" y="86" font-size="11.5" fill="#93a1b7">Clone raso isolado e autolimpante</text>
+      <line x1="0" y1="102" x2="220" y2="102" stroke="#1e2636"/>
+      <text x="0" y="122" font-weight="600">Sandbox Vulnerável Integrado</text>
+    </g>
+  </g>
+
+  <!-- Seta 1 -->
+  <path d="M278 120H300" stroke="#3b82f6" stroke-width="2"/>
+  <polygon points="298,115 307,120 298,125" fill="#3b82f6"/>
+
+  <!-- Etapa 2 -->
+  <g transform="translate(312, 24)">
+    <rect width="256" height="192" rx="9" fill="#121722" stroke="#3b82f6"/>
+    <rect width="256" height="32" rx="9" fill="rgba(59,130,246,0.18)"/>
+    <text x="14" y="20" class="mono" font-size="10.5" font-weight="700" fill="#60a5fa">02 · MOTORES EM MEMORIA</text>
+    <g transform="translate(14, 48)" class="mono" font-size="11.5" fill="#dbe5f3">
+      <text x="0" y="16">[AST] Arvore Sintatica TS/JS</text>
+      <text x="0" y="42">[SEC] Regex + Entropia Shannon</text>
+      <text x="0" y="68">[ARC] Complexidade Ciclomatica</text>
+      <text x="0" y="94">[DUP] Janela de Hashes (Clones)</text>
+      <text x="0" y="120">[DEP] Scripts + OSV.dev Batch</text>
+    </g>
+  </g>
+
+  <!-- Seta 2 -->
+  <path d="M574 120H596" stroke="#3b82f6" stroke-width="2"/>
+  <polygon points="594,115 603,120 594,125" fill="#3b82f6"/>
+
+  <!-- Etapa 3 -->
+  <g transform="translate(608, 24)">
+    <rect width="244" height="192" rx="9" fill="#121722" stroke="#263349"/>
+    <rect width="244" height="32" rx="9" fill="#172030"/>
+    <text x="14" y="20" class="mono" font-size="10.5" font-weight="700" fill="#eab308">03 · TRIAGEM INTERATIVA</text>
+    <g transform="translate(14, 48)" class="sans" font-size="12.5" fill="#e8eef7">
+      <text x="0" y="14" font-weight="600">Simulador What-If ao Vivo</text>
+      <text x="0" y="32" font-size="11.5" fill="#93a1b7">Projeta ganho de nota antes de editar</text>
+      <line x1="0" y1="48" x2="216" y2="48" stroke="#1e2636"/>
+      <text x="0" y="68" font-weight="600">Tour Guiado &amp; Glossário</text>
+      <text x="0" y="86" font-size="11.5" fill="#93a1b7">Interface autoinformativa passo a passo</text>
+      <line x1="0" y1="102" x2="216" y2="102" stroke="#1e2636"/>
+      <text x="0" y="122" font-weight="600">Explorador &amp; Mapa de Calor</text>
+    </g>
+  </g>
+
+  <!-- Seta 3 -->
+  <path d="M858 120H880" stroke="#10b981" stroke-width="2"/>
+  <polygon points="878,115 887,120 878,125" fill="#10b981"/>
+
+  <!-- Etapa 4 -->
+  <g transform="translate(892, 24)">
+    <rect width="224" height="192" rx="9" fill="#121722" stroke="#10b981"/>
+    <rect width="224" height="32" rx="9" fill="rgba(16,185,129,0.16)"/>
+    <text x="14" y="20" class="mono" font-size="10.5" font-weight="700" fill="#10b981">04 · REMEDIACAO &amp; CI</text>
+    <g transform="translate(14, 48)" class="sans" font-size="12.5" fill="#e8eef7">
+      <text x="0" y="14" font-weight="600">Split Diff Determinístico</text>
+      <text x="0" y="32" font-size="11.5" fill="#93a1b7">Patches offline sem API key</text>
+      <line x1="0" y1="48" x2="196" y2="48" stroke="#1e2636"/>
+      <text x="0" y="68" font-weight="600">Ollama / OpenAI / Gemini</text>
+      <text x="0" y="86" font-size="11.5" fill="#93a1b7">Correção contextual opcional</text>
+      <line x1="0" y1="102" x2="196" y2="102" stroke="#1e2636"/>
+      <text x="0" y="122" font-weight="600" fill="#10b981">SARIF 2.1.0 · Exit Gate</text>
+    </g>
+  </g>
+</svg>

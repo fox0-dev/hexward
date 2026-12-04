@@ -61,6 +61,7 @@ export function createScoreGauge(score, grade) {
     { width: "108", height: "108", viewBox: "0 0 108 108" },
     svgEl("circle", { cx: "54", cy: "54", r: String(r), fill: "none", stroke: "rgba(148,163,184,0.16)", "stroke-width": "8" }),
     svgEl("circle", {
+      class: "gauge-progress-arc",
       cx: "54",
       cy: "54",
       r: String(r),
@@ -153,6 +154,23 @@ export function createRadarChart(scores) {
     svgEl("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: "3", fill: "#3b82f6" })
   );
 
+  const sweepWedge = svgEl(
+    "g",
+    { class: "radar-sweep-beam" },
+    svgEl("path", {
+      d: `M ${cx} ${cy} L ${cx} ${cy - maxR} A ${maxR} ${maxR} 0 0 1 ${(cx + maxR * 0.58).toFixed(1)} ${(cy - maxR * 0.81).toFixed(1)} Z`,
+      fill: "rgba(56, 189, 248, 0.12)",
+    }),
+    svgEl("line", {
+      x1: String(cx),
+      y1: String(cy),
+      x2: String(cx),
+      y2: String(cy - maxR),
+      stroke: "rgba(56, 189, 248, 0.55)",
+      "stroke-width": "1.2",
+    })
+  );
+
   return el(
     "div",
     { className: "radar-wrap" },
@@ -161,6 +179,7 @@ export function createRadarChart(scores) {
       { width: "260", height: "204", viewBox: "0 0 260 204" },
       ...rings,
       ...spokes,
+      sweepWedge,
       svgEl("polygon", {
         points: polyPoints,
         fill: "rgba(59,130,246,0.22)",

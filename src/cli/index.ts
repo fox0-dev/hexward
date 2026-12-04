@@ -4,6 +4,7 @@ import { runProjectScan } from "../core/scanner";
 import { toMarkdownReport, toSarifReport } from "../reporters/sarif";
 import { startWebServer } from "../server";
 import { cloneGitHubRepoShallow, parseGitHubRepoUrl } from "../utils/git-clone";
+import { handleDemoCommand } from "./demo";
 import { printTerminalReport, shouldFailBuild } from "./terminal-printer";
 
 function printHelp(): void {
@@ -13,6 +14,9 @@ hexward v1.0.0 - Auditor de Seguranca (SAST), Segredos e Arquitetura
 Uso:
   hexward serve [--port 4040] [--host 127.0.0.1]
       Inicia o painel web interativo local.
+
+  hexward demo [--auto] [--offline]
+      Executa apresentacao interativa ao vivo no terminal (Sandbox + Diff + Auto-Auditoria).
 
   hexward scan [caminho_ou_url_github] [opcoes]
       Executa varredura estatica via terminal ou pipeline CI.
@@ -104,6 +108,11 @@ async function main(): Promise<void> {
 
   const command = argv[0] && !argv[0].startsWith("-") ? argv[0] : "serve";
   const rest = argv[0] === command ? argv.slice(1) : argv;
+
+  if (command === "demo") {
+    await handleDemoCommand(rest);
+    return;
+  }
 
   if (command === "scan") {
     await handleScanCommand(rest);

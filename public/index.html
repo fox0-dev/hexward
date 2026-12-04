@@ -3,19 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>hexward · AppSec &amp; Architecture Workbench</title>
+  <title>HEXWARD · AppSec &amp; Architecture Workbench</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/workbench.css">
   <link rel="stylesheet" href="/css/overview.css">
   <link rel="stylesheet" href="/css/views.css">
+  <link rel="stylesheet" href="/css/effects.css">
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar">
       <div class="sidebar-brand">
-        <div class="brand-cluster">
+        <div class="brand-cluster" id="brand-home-trigger" title="Voltar a tela inicial">
           <span id="brand-logo-slot"></span>
-          <span class="brand-title">hexward</span>
         </div>
         <span class="brand-ver" id="brand-version">v1.0.0</span>
       </div>
@@ -31,6 +32,14 @@
       <div id="history-list" class="history-wrap"></div>
 
       <div class="sidebar-footer">
+        <button type="button" class="nav-btn" id="btn-start-tour">
+          <span class="nav-btn-left">Tour Interativo</span>
+          <span class="nav-pill">5 passos</span>
+        </button>
+        <button type="button" class="nav-btn" id="btn-open-glossary">
+          <span class="nav-btn-left">Glossario AppSec</span>
+          <span class="nav-pill">Ajuda</span>
+        </button>
         <button type="button" class="nav-btn" id="btn-ai-settings">
           <span class="nav-btn-left">Motor LLM / Ollama</span>
           <span class="nav-pill">Config</span>
@@ -45,11 +54,11 @@
     <div class="main-column">
       <header class="command-header">
         <form id="scan-form" class="target-bar">
-          <div class="mode-switch" role="tablist">
-            <button type="button" class="mode-pill active" data-mode="local">Local</button>
-            <button type="button" class="mode-pill" data-mode="github">GitHub</button>
-            <button type="button" class="mode-pill" data-mode="demo">Sandbox</button>
-            <button type="button" class="mode-pill" data-mode="self">Self</button>
+          <div class="mode-switch" role="tablist" aria-label="Modo de entrada">
+            <button type="button" class="mode-pill active" data-mode="local" title="Analisar pasta local deste computador">Local</button>
+            <button type="button" class="mode-pill" data-mode="github" title="Clonar e auditar repositorio publico do GitHub">GitHub</button>
+            <button type="button" class="mode-pill" data-mode="demo" title="Carregar laboratorio vulneravel pronto para demonstracao">Sandbox</button>
+            <button type="button" class="mode-pill" data-mode="self" title="Auditar o proprio codigo-fonte do Hexward (100/100 A+)">Self</button>
           </div>
 
           <div class="omnibox">
@@ -64,7 +73,7 @@
             >
           </div>
 
-          <label class="btn btn-ghost btn-sm" title="Ignora consulta remota na API OSV.dev">
+          <label class="btn btn-ghost btn-sm" title="Executa 100% local ignorando consulta de CVEs no OSV.dev">
             <input type="checkbox" id="offline-check">
             <span>Offline</span>
           </label>
@@ -74,10 +83,13 @@
 
         <div class="header-right">
           <div id="export-actions" class="header-right hidden">
-            <button type="button" class="btn btn-ghost btn-sm" data-export="sarif">SARIF</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-export="md">Markdown</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-export="json">JSON</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-export="sarif" title="Formato oficial do GitHub Security Code Scanning">SARIF</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-export="md" title="Relatorio executivo em Markdown">Markdown</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-export="json" title="Dados estruturados completos em JSON">JSON</button>
           </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-header-tour" title="Iniciar demonstracao guiada passo a passo">
+            <span>Tour Guiado</span>
+          </button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-palette-trigger">
             <span>Comandos</span>
             <kbd>Ctrl+K</kbd>
@@ -86,13 +98,17 @@
       </header>
 
       <div id="scan-progress" class="scan-progress-line hidden"></div>
+      <div id="scan-telemetry" class="scan-telemetry-bar hidden"></div>
 
       <main class="workspace-scroll">
         <div id="alert-strip" class="alert-strip hidden" role="alert"></div>
+        <div id="context-guide-slot"></div>
         <div id="workspace-stage"></div>
       </main>
     </div>
   </div>
+
+  <div id="tour-dock" class="tour-dock hidden" role="region" aria-label="Tour interativo"></div>
 
   <div id="palette-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Paleta de comandos">
     <div class="modal-dialog">
@@ -104,6 +120,18 @@
         autocomplete="off"
       >
       <div id="palette-list" class="palette-list"></div>
+    </div>
+  </div>
+
+  <div id="glossary-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="glossary-title">
+    <div class="modal-dialog">
+      <div class="pane-toolbar">
+        <div class="tag-row">
+          <strong id="glossary-title">Guia Rapido &amp; Glossario AppSec</strong>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-glossary-close">Fechar</button>
+        </div>
+      </div>
+      <div id="glossary-list" class="glossary-grid"></div>
     </div>
   </div>
 

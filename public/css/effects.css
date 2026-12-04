@@ -1,0 +1,340 @@
+/* Efeitos visuais sutis, fundo tatico, animacoes de radar/score e componentes autoinformativos */
+
+.workspace-scroll {
+  position: relative;
+  background-image:
+    radial-gradient(circle at 18% -5%, rgba(59, 130, 246, 0.11), transparent 46%),
+    radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.07), transparent 40%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+}
+
+[data-theme="light"] .workspace-scroll {
+  background-image:
+    radial-gradient(circle at 18% -5%, rgba(37, 99, 235, 0.07), transparent 46%),
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 28px 28px, 28px 28px;
+}
+
+.brand-wordmark-svg {
+  display: block;
+  color: var(--text-primary);
+}
+
+@keyframes corePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.84); }
+}
+
+.brand-core-pulse {
+  transform-origin: 18px 18px;
+  animation: corePulse 2.8s ease-in-out infinite;
+}
+
+@keyframes stageFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.launchpad-grid,
+.overview-grid,
+.workbench-split {
+  animation: stageFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes radarSweepSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.radar-sweep-beam {
+  transform-origin: 130px 102px;
+  animation: radarSweepSpin 7s linear infinite;
+  pointer-events: none;
+}
+
+.gauge-progress-arc {
+  transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+}
+
+.panel-card,
+.cap-card,
+.step-guide-card {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.14s ease;
+}
+
+.panel-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+}
+
+[data-theme="light"] .panel-card:hover {
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
+}
+
+/* Barra contextual autoinformativa no topo de cada espaco */
+.context-guide-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 15px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--accent-soft), rgba(56, 189, 248, 0.05));
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.context-guide-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.context-guide-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.context-guide-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Trilha de inicio rapido em 3 passos no Launchpad */
+.quickstart-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.step-guide-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  overflow: hidden;
+}
+
+.step-guide-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--sev-low));
+  opacity: 0.75;
+}
+
+.step-num-badge {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.5px;
+}
+
+.step-guide-card h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.step-guide-card p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* Telemetria ao vivo durante a varredura */
+.scan-telemetry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid rgba(59, 130, 246, 0.35);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.telemetry-stages {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.telemetry-step {
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.telemetry-step.active {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.telemetry-step.done {
+  color: var(--ok);
+}
+
+/* Barra flutuante do Tour Guiado Interativo */
+.tour-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 32px));
+  background: var(--bg-surface);
+  border: 1px solid var(--accent);
+  border-radius: 11px;
+  padding: 16px 18px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(59, 130, 246, 0.25);
+  z-index: 115;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-theme="light"] .tour-dock {
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+}
+
+.tour-dock-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tour-step-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.tour-dock h4 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.tour-dock p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.tour-dock-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* Glossario Autoinformativo */
+.glossary-grid {
+  padding: 16px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  max-height: 68vh;
+  overflow-y: auto;
+}
+
+.glossary-item {
+  padding: 12px 14px;
+  border-radius: 7px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+}
+
+.glossary-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.glossary-item strong {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.glossary-item p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.info-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  cursor: help;
+}
+
+@media (max-width: 1180px) {
+  .quickstart-strip {
+    grid-template-columns: 1fr;
+  }
+  .context-guide-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-sweep-beam,
+  .brand-core-pulse,
+  .launchpad-grid,
+  .overview-grid,
+  .workbench-split {
+    animation: none !important;
+  }
+}

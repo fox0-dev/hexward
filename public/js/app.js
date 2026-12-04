@@ -1,23 +1,17 @@
 import {
-  fetchCachedReport,
-  fetchHistory,
-  fetchServerMeta,
-  loadAiConfig,
-  loadTheme,
-  loadTriageMap,
-  requestRemediationApi,
-  runScanApi,
-  saveAiConfig,
-  saveTheme,
-  saveTriageStatus,
+  fetchCachedReport, fetchHistory, fetchServerMeta, loadAiConfig, loadTheme,
+  loadTriageMap, requestRemediationApi, runScanApi, saveAiConfig, saveTheme, saveTriageStatus,
 } from "./api.js";
-import { clearNode, el, showToast } from "./dom.js";
-import { icon } from "./icons.js";
-import { renderCommandPalette } from "./palette.js";
+import { clearNode, showToast } from "./dom.js";
+import {
+  createContextGuideBar, getTourStepNav, populateGlossaryModal, renderTourDock, startScanTelemetry,
+} from "./onboarding.js";
+import { createPaletteActions, renderCommandPalette, renderSidebarLists } from "./palette.js";
 import { renderArchitectureView, renderDependenciesView } from "./view-arch-deps.js";
 import { renderCodeExplorerView } from "./view-explorer.js";
 import { renderFindingsWorkbench } from "./view-findings.js";
 import { renderLaunchpad, renderOverviewDashboard } from "./view-overview.js";
+import { createBrandWordmark } from "./wordmark.js";
 
 const state = {
   theme: loadTheme(),
@@ -34,6 +28,8 @@ const state = {
   searchQuery: "",
   selectedFindingId: null,
   simulatedFixed: new Set(),
+  hiddenGuides: new Set(),
+  tourStep: -1,
   triageMap: loadTriageMap(),
   remediationCache: new Map(),
   explorer: { selectedFile: null, fileFilter: "", highlightLine: null },
@@ -49,9 +45,14 @@ const refs = {
   offlineCheck: document.getElementById("offline-check"),
   runBtn: document.getElementById("btn-run-scan"),
   progressLine: document.getElementById("scan-progress"),
+  telemetryBar: document.getElementById("scan-telemetry"),
   alertStrip: document.getElementById("alert-strip"),
+  guideSlot: document.getElementById("context-guide-slot"),
   stage: document.getElementById("workspace-stage"),
+  tourDock: document.getElementById("tour-dock"),
   exportGroup: document.getElementById("export-actions"),
+  glossaryModal: document.getElementById("glossary-modal"),
+  glossaryList: document.getElementById("glossary-list"),
   aiModal: document.getElementById("ai-modal"),
   aiForm: document.getElementById("ai-form"),
   paletteModal: document.getElementById("palette-modal"),
@@ -75,6 +76,22 @@ function setAlert(msg) {
   refs.alertStrip.classList.remove("hidden");
 }
 
+function openGlossary() {
+  populateGlossaryModal(refs.glossaryList);
+  refs.glossaryModal.classList.remove("hidden");
+}
+
+async function startInteractiveTour() {
+  if (!state.report) {
+    setMode("demo");
+    await triggerScan();
+  }
+  if (!state.report) return;
+  state.tourStep = 0;
+  state.activeNav = getTourStepNav(0);
+  renderAll();
+}
+
 function getFilteredFindings() {
   if (!state.report) return [];
   const q = state.searchQuery.trim().toLowerCase();
@@ -91,69 +108,44 @@ function getFilteredFindings() {
   });
 }
 
-function renderSidebar() {
-  clearNode(refs.navContainer);
-  const hasReport = Boolean(state.report);
-  const items = [
-    { id: "overview", label: "Visao Executiva", ic: "overview", count: hasReport ? state.report.score.grade : null },
-    { id: "findings", label: "Vulnerabilidades", ic: "shield", count: hasReport ? state.report.findings.length : null },
-    { id: "explorer", label: "Explorador de Codigo", ic: "code", count: hasReport ? state.report.filesIndex.length : null },
-    { id: "architecture", label: "Arquitetura & Clones", ic: "layers", count: hasReport ? state.report.duplicates.length : null },
-    { id: "dependencies", label: "Supply-Chain & OSV", ic: "package", count: hasReport ? state.report.packages.length : null },
-  ];
-
-  for (const item of items) {
-    const btn = el(
-      "button",
-      {
-        type: "button",
-        className: `nav-btn${state.activeNav === item.id ? " active" : ""}`,
-        disabled: !hasReport && item.id !== "overview",
-        onClick: () => {
-          state.activeNav = item.id;
-          renderAll();
-        },
+function renderGuideAndTour() {
+  clearNode(refs.guideSlot);
+  if (state.report) {
+    const bar = createContextGuideBar(state.activeNav, state.hiddenGuides, {
+      onStartTour: () => void startInteractiveTour(),
+      onOpenGlossary: openGlossary,
+      onDismiss: (v) => {
+        state.hiddenGuides.add(v);
+        renderGuideAndTour();
       },
-      el("span", { className: "nav-btn-left" }, icon(item.ic, 15), item.label),
-      item.count !== null ? el("span", { className: "nav-pill" }, String(item.count)) : null
-    );
-    refs.navContainer.appendChild(btn);
+    });
+    if (bar) refs.guideSlot.appendChild(bar);
   }
 
-  clearNode(refs.historyList);
-  for (const h of state.history) {
-    refs.historyList.appendChild(
-      el(
-        "button",
-        {
-          type: "button",
-          className: `history-item${state.report?.scanId === h.scanId ? " active" : ""}`,
-          onClick: async () => {
-            try {
-              state.report = await fetchCachedReport(h.scanId);
-              state.selectedFindingId = state.report.findings[0]?.id || null;
-              renderAll();
-            } catch (err) {
-              setAlert(err instanceof Error ? err.message : "Sessao expirada.");
-            }
-          },
-        },
-        el("span", { className: "history-name" }, h.targetName),
-        el("span", { className: "history-grade" }, `${h.score} ${h.grade}`)
-      )
-    );
-  }
+  renderTourDock(refs.tourDock, state.tourStep, {
+    onStep: (nextIdx, navTarget) => {
+      state.tourStep = nextIdx;
+      state.activeNav = navTarget;
+      renderAll();
+    },
+    onClose: () => {
+      state.tourStep = -1;
+      renderGuideAndTour();
+    },
+  });
 }
 
 function renderStage() {
   refs.exportGroup.classList.toggle("hidden", !state.report);
+  renderGuideAndTour();
 
   if (!state.report) {
     renderLaunchpad(refs.stage, {
+      onStartTour: () => void startInteractiveTour(),
       onRunDemo: () => { setMode("demo"); void triggerScan(); },
       onRunSelf: () => { setMode("self"); void triggerScan(); },
       onFocusMode: (m) => { setMode(m); refs.omniboxInput.focus(); },
-      onOpenPalette: openPalette,
+      onOpenGlossary: openGlossary,
       onOpenAi: openAiModal,
     });
     return;
@@ -253,7 +245,22 @@ function renderStage() {
 }
 
 function renderAll() {
-  renderSidebar();
+  renderSidebarLists(refs.navContainer, refs.historyList, state, {
+    onSelectNav: (id) => {
+      state.activeNav = id;
+      renderAll();
+    },
+    onLoadHistory: async (scanId) => {
+      try {
+        state.report = await fetchCachedReport(scanId);
+        state.selectedFindingId = state.report.findings[0]?.id || null;
+        state.explorer.selectedFile = state.report.filesIndex[0]?.file || null;
+        renderAll();
+      } catch (err) {
+        setAlert(err instanceof Error ? err.message : "Sessao expirada.");
+      }
+    },
+  });
   renderStage();
 }
 
@@ -285,6 +292,7 @@ async function triggerScan() {
   setAlert("");
   refs.runBtn.disabled = true;
   refs.progressLine.classList.remove("hidden");
+  const stopTelemetry = startScanTelemetry(refs.telemetryBar);
 
   try {
     const report = await runScanApi({
@@ -305,6 +313,7 @@ async function triggerScan() {
   } catch (err) {
     setAlert(err instanceof Error ? err.message : "Erro ao processar varredura.");
   } finally {
+    stopTelemetry();
     refs.runBtn.disabled = false;
     refs.progressLine.classList.add("hidden");
   }
@@ -319,42 +328,36 @@ function openAiModal() {
   refs.aiModal.classList.remove("hidden");
 }
 
-function buildPaletteActions() {
-  const base = [
-    { label: "Executar Sandbox Vulneravel (Demo)", hint: "Scan", run: () => { setMode("demo"); void triggerScan(); } },
-    { label: "Executar Auto-Auditoria do Hexward (100/100)", hint: "Scan", run: () => { setMode("self"); void triggerScan(); } },
-    { label: "Alternar Tema Escuro / Claro", hint: "UI", run: () => applyTheme(state.theme === "dark" ? "light" : "dark") },
-    { label: "Configurar Provedor de IA (Ollama / OpenAI / Gemini)", hint: "LLM", run: openAiModal },
-  ];
-
-  if (state.report) {
-    base.push(
-      { label: "Ir para Visao Executiva", hint: "View", run: () => { state.activeNav = "overview"; renderAll(); } },
-      { label: "Ir para Inspetor de Vulnerabilidades", hint: "View", run: () => { state.activeNav = "findings"; renderAll(); } },
-      { label: "Ir para Explorador de Codigo", hint: "View", run: () => { state.activeNav = "explorer"; renderAll(); } },
-      { label: "Exportar Relatorio SARIF 2.1.0", hint: "SARIF", run: () => { window.location.href = `/api/export/${state.report.scanId}?format=sarif`; } }
-    );
-    for (const f of state.report.filesIndex) {
-      base.push({
-        label: `Abrir arquivo: ${f.file}`,
-        hint: `${f.lines}L`,
-        run: () => { state.explorer.selectedFile = f.file; state.activeNav = "explorer"; renderAll(); },
-      });
-    }
-  }
-  return base;
+function getPaletteHandlers() {
+  return createPaletteActions(state, {
+    onStartTour: () => void startInteractiveTour(),
+    onRunDemo: () => { setMode("demo"); void triggerScan(); },
+    onRunSelf: () => { setMode("self"); void triggerScan(); },
+    onOpenGlossary: openGlossary,
+    onToggleTheme: () => applyTheme(state.theme === "dark" ? "light" : "dark"),
+    onOpenAi: openAiModal,
+    onSelectNav: (id) => { state.activeNav = id; renderAll(); },
+    onOpenFile: (file) => { state.explorer.selectedFile = file; state.activeNav = "explorer"; renderAll(); },
+  });
 }
 
 function openPalette() {
   refs.paletteInput.value = "";
   refs.paletteModal.classList.remove("hidden");
-  renderCommandPalette(refs.paletteList, "", buildPaletteActions(), () => refs.paletteModal.classList.add("hidden"));
+  renderCommandPalette(refs.paletteList, "", getPaletteHandlers(), () => refs.paletteModal.classList.add("hidden"));
   refs.paletteInput.focus();
 }
 
 function bindGlobalListeners() {
   document.querySelectorAll("[data-mode]").forEach((btn) => {
     btn.addEventListener("click", () => setMode(btn.getAttribute("data-mode") || "local"));
+  });
+
+  document.getElementById("brand-home-trigger")?.addEventListener("click", () => {
+    state.report = null;
+    state.tourStep = -1;
+    state.activeNav = "overview";
+    renderAll();
   });
 
   refs.scanForm.addEventListener("submit", (ev) => {
@@ -370,9 +373,11 @@ function bindGlobalListeners() {
     });
   });
 
-  document.getElementById("btn-theme-toggle")?.addEventListener("click", () => {
-    applyTheme(state.theme === "dark" ? "light" : "dark");
-  });
+  document.getElementById("btn-start-tour")?.addEventListener("click", () => void startInteractiveTour());
+  document.getElementById("btn-header-tour")?.addEventListener("click", () => void startInteractiveTour());
+  document.getElementById("btn-open-glossary")?.addEventListener("click", openGlossary);
+  document.getElementById("btn-glossary-close")?.addEventListener("click", () => refs.glossaryModal.classList.add("hidden"));
+  document.getElementById("btn-theme-toggle")?.addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
   document.getElementById("btn-ai-settings")?.addEventListener("click", openAiModal);
   document.getElementById("btn-palette-trigger")?.addEventListener("click", openPalette);
   document.getElementById("btn-ai-close")?.addEventListener("click", () => refs.aiModal.classList.add("hidden"));
@@ -390,11 +395,13 @@ function bindGlobalListeners() {
   });
 
   refs.paletteInput.addEventListener("input", () => {
-    renderCommandPalette(refs.paletteList, refs.paletteInput.value, buildPaletteActions(), () => refs.paletteModal.classList.add("hidden"));
+    renderCommandPalette(refs.paletteList, refs.paletteInput.value, getPaletteHandlers(), () => refs.paletteModal.classList.add("hidden"));
   });
 
-  refs.paletteModal.addEventListener("click", (ev) => {
-    if (ev.target === refs.paletteModal) refs.paletteModal.classList.add("hidden");
+  [refs.paletteModal, refs.aiModal, refs.glossaryModal].forEach((modal) => {
+    modal?.addEventListener("click", (ev) => {
+      if (ev.target === modal) modal.classList.add("hidden");
+    });
   });
 
   document.addEventListener("keydown", (ev) => {
@@ -406,13 +413,14 @@ function bindGlobalListeners() {
     if (ev.key === "Escape") {
       refs.aiModal.classList.add("hidden");
       refs.paletteModal.classList.add("hidden");
+      refs.glossaryModal.classList.add("hidden");
     }
   });
 }
 
 async function bootstrap() {
   applyTheme(state.theme);
-  refs.brandLogoSlot.appendChild(icon("hexLogo", 22));
+  refs.brandLogoSlot.appendChild(createBrandWordmark(23));
   bindGlobalListeners();
 
   try {
@@ -423,7 +431,7 @@ async function bootstrap() {
       document.getElementById("ollama-hint").textContent = `Ollama ativo: ${state.meta.ollamaModels.join(", ")}`;
     }
   } catch {
-    // Continua em modo padrao caso offline
+    // Segue em modo local
   }
 
   setMode("local");

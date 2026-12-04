@@ -17,6 +17,7 @@
   "scripts": {
     "build": "tsc",
     "start": "npm run build --silent && node dist/cli/index.js serve",
+    "demo": "npm run build --silent && node dist/cli/index.js demo",
     "scan": "npm run build --silent && node dist/cli/index.js scan",
     "self-check": "npm run build --silent && node dist/cli/index.js scan . --fail-on low",
     "test": "npm run build --silent && node --test dist/tests/analyzers.test.js dist/tests/server.test.js"
