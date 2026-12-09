@@ -11,6 +11,7 @@ export interface DirectoryEntryInfo {
 export interface DirectoryListingPayload {
   currentPath: string;
   parentPath: string | null;
+  drives: string[];
   shortcuts: Array<{ label: string; fullPath: string }>;
   dirs: DirectoryEntryInfo[];
 }
@@ -22,6 +23,21 @@ const SKIP_DIRS = new Set([
   "System Volume Information",
   "AppData",
 ]);
+
+function detectAvailableDrives(): string[] {
+  if (process.platform !== "win32") return ["/"];
+  const letters = "CDEFGHIJKLMNOPQRSTUVWXYZ";
+  const drives: string[] = [];
+  for (const ch of letters) {
+    const root = `${ch}:\\`;
+    try {
+      if (fs.existsSync(root)) drives.push(root);
+    } catch {
+      // Ignora unidade inacessivel
+    }
+  }
+  return drives.length > 0 ? drives : ["C:\\"];
+}
 
 function hasProjectMarker(dirPath: string): boolean {
   const markers = ["package.json", ".git", "requirements.txt", "pyproject.toml", "Dockerfile", "tsconfig.json"];
@@ -91,7 +107,7 @@ export function listLocalDirectories(requestedPath?: string): DirectoryListingPa
         fullPath,
         isProject: hasProjectMarker(fullPath),
       });
-      if (dirs.length >= 90) break;
+      if (dirs.length >= 110) break;
     }
   } catch {
     // Pasta protegida pelo sistema operacional
@@ -102,6 +118,7 @@ export function listLocalDirectories(requestedPath?: string): DirectoryListingPa
   return {
     currentPath,
     parentPath,
+    drives: detectAvailableDrives(),
     shortcuts: buildQuickShortcuts(process.cwd()),
     dirs,
   };

@@ -10,40 +10,60 @@ export async function renderCodeExplorerView(container, report, explorerState, c
     return;
   }
 
-  const q = (explorerState.fileFilter || "").trim().toLowerCase();
-  const visibleFiles = files.filter((f) => !q || f.file.toLowerCase().includes(q));
-  const currentFile = explorerState.selectedFile || visibleFiles[0]?.file || files[0].file;
+  const currentFile = explorerState.selectedFile || files[0].file;
 
   const filterInput = el("input", {
     type: "search",
     className: "input-ctrl",
     placeholder: "Filtrar arvore de arquivos...",
     value: explorerState.fileFilter || "",
+    autocomplete: "off",
   });
-  filterInput.addEventListener("input", () => callbacks.onFilterTree(filterInput.value));
 
-  const treeRows = visibleFiles.map((item) => {
-    const sevBadge = item.findingsCount > 0
-      ? el("span", { className: `badge-sev badge-${item.highestSeverity || "low"}` }, String(item.findingsCount))
-      : el("span", { className: "mono text-muted" }, `${item.lines}L`);
+  const treeListBox = el("div", { className: "scroll-list" });
 
-    return el(
-      "button",
-      {
-        type: "button",
-        className: `tree-row${item.file === currentFile ? " active" : ""}`,
-        onClick: () => callbacks.onSelectFile(item.file),
-      },
-      el("span", {}, item.file),
-      sevBadge
-    );
+  function paintFileTree() {
+    clearNode(treeListBox);
+    const q = (explorerState.fileFilter || "").trim().toLowerCase();
+    const visibleFiles = files.filter((f) => !q || f.file.toLowerCase().includes(q));
+
+    if (!visibleFiles.length) {
+      treeListBox.appendChild(el("div", { className: "empty-placeholder" }, "Nenhum arquivo encontrado."));
+      return;
+    }
+
+    for (const item of visibleFiles) {
+      const sevBadge = item.findingsCount > 0
+        ? el("span", { className: `badge-sev badge-${item.highestSeverity || "low"}` }, String(item.findingsCount))
+        : el("span", { className: "mono text-muted" }, `${item.lines}L`);
+
+      treeListBox.appendChild(
+        el(
+          "button",
+          {
+            type: "button",
+            className: `tree-row${item.file === currentFile ? " active" : ""}`,
+            onClick: () => callbacks.onSelectFile(item.file),
+          },
+          el("span", {}, item.file),
+          sevBadge
+        )
+      );
+    }
+  }
+
+  filterInput.addEventListener("input", () => {
+    explorerState.fileFilter = filterInput.value;
+    paintFileTree();
   });
+
+  paintFileTree();
 
   const treePane = el(
     "aside",
     { className: "pane-box" },
     el("div", { className: "pane-toolbar" }, filterInput),
-    el("div", { className: "scroll-list" }, ...treeRows)
+    treeListBox
   );
 
   const sourcePane = el("section", { className: "pane-box inspector-body" }, el("div", { className: "empty-placeholder" }, "Carregando codigo-fonte..."));
@@ -108,7 +128,7 @@ export async function renderCodeExplorerView(container, report, explorerState, c
             el(
               "button",
               { type: "button", className: "btn btn-secondary btn-sm", onClick: () => callbacks.onJumpFinding(lf.id) },
-              "Ver Patch no Inspetor"
+              "Abrir na Cortina 4-em-1"
             )
           )
         );

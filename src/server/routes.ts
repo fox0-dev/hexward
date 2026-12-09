@@ -1,12 +1,21 @@
 import http from "node:http";
 import path from "node:path";
 import { generateRemediation, probeLocalOllamaModels } from "../ai/remediator";
+import { getJournalForTarget } from "../core/patcher";
 import { runProjectScanWithSources } from "../core/scanner";
-import { toMarkdownReport, toSarifReport } from "../reporters/sarif";
 import { AiProviderConfig, ScanReport } from "../types";
 import { cloneGitHubRepoShallow } from "../utils/git-clone";
 import { listLocalDirectories } from "./dir-browser";
-import { isSameOriginPost, readJsonBody, SECURITY_HEADERS, sendJson, serveStaticAsset } from "./http-helpers";
+import { isSameOriginPost, readJsonBody, sendJson, serveStaticAsset } from "./http-helpers";
+import { attachSentinelStream } from "./live-watcher";
+import {
+  handleAiPingPost,
+  handleApplyPatchPost,
+  handleExtendedExport,
+  handlePreCommitInstallPost,
+  handleRollbackPost,
+  SessionStoreAdapter,
+} from "./routes-v2";
 
 interface CachedSession {
   report: ScanReport;
@@ -14,7 +23,7 @@ interface CachedSession {
 }
 
 const sessionCache = new Map<string, CachedSession>();
-const MAX_CACHED_SESSIONS = 10;
+const MAX_CACHED_SESSIONS = 12;
 
 function storeSession(
   report: ScanReport,
@@ -31,6 +40,11 @@ function storeSession(
   }
   sessionCache.set(report.scanId, { report, sources });
 }
+
+const storeAdapter: SessionStoreAdapter = {
+  get: (id) => sessionCache.get(id),
+  put: (report, sources) => storeSession(report, sources),
+};
 
 function resolveProjectRoot(): string {
   return path.resolve(__dirname, "..", "..");
@@ -72,7 +86,7 @@ async function handleScanEndpoint(
       });
       report.targetPath = `https://github.com/${handle.repoLabel}`;
       storeSession(report, sourceMap);
-      sendJson(res, 200, report);
+      sendJson(res, 200, { ...report, rollbackCount: 0 });
     } finally {
       handle.cleanup();
     }
@@ -97,13 +111,22 @@ async function handleScanEndpoint(
     targetDir = path.resolve(rawTarget);
   }
 
-  const { report, sourceMap } = await runProjectScanWithSources({
-    targetPath: targetDir,
-    targetLabel: label,
-    checkDependenciesOnline: checkOnline,
-  });
-  storeSession(report, sourceMap);
-  sendJson(res, 200, report);
+  try {
+    const { report, sourceMap } = await runProjectScanWithSources({
+      targetPath: targetDir,
+      targetLabel: label,
+      checkDependenciesOnline: checkOnline,
+    });
+    storeSession(report, sourceMap);
+    sendJson(res, 200, {
+      ...report,
+      rollbackCount: getJournalForTarget(report.targetPath).length,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Falha ao analisar diretorio.";
+    const isClientErr = /nao encontrado|auditavel/i.test(msg);
+    sendJson(res, isClientErr ? 400 : 500, { error: msg });
+  }
 }
 
 async function handleRemediateEndpoint(
@@ -151,59 +174,19 @@ function handleFileSourceEndpoint(parsedUrl: URL, res: http.ServerResponse): voi
   });
 }
 
-function handleExportEndpoint(
-  pathname: string,
-  parsedUrl: URL,
-  res: http.ServerResponse
-): void {
-  const scanId = pathname.replace("/api/export/", "").trim();
-  const session = sessionCache.get(scanId);
-  if (!session) {
-    sendJson(res, 404, { error: "Relatorio nao encontrado em memoria." });
-    return;
-  }
-
-  const report = session.report;
-  const format = (parsedUrl.searchParams.get("format") || "json").toLowerCase();
-  const safeSlug = report.targetName.replace(/[^A-Za-z0-9_.-]+/g, "-");
-
-  if (format === "sarif") {
-    const buf = Buffer.from(JSON.stringify(toSarifReport(report), null, 2), "utf8");
-    res.writeHead(200, {
-      "Content-Type": "application/sarif+json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="hexward-${safeSlug}.sarif"`,
-      ...SECURITY_HEADERS,
-    });
-    res.end(buf);
-    return;
-  }
-
-  if (format === "md") {
-    const buf = Buffer.from(toMarkdownReport(report), "utf8");
-    res.writeHead(200, {
-      "Content-Type": "text/markdown; charset=utf-8",
-      "Content-Disposition": `attachment; filename="hexward-${safeSlug}.md"`,
-      ...SECURITY_HEADERS,
-    });
-    res.end(buf);
-    return;
-  }
-
-  const buf = Buffer.from(JSON.stringify(report, null, 2), "utf8");
-  res.writeHead(200, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Content-Disposition": `attachment; filename="hexward-${safeSlug}.json"`,
-    ...SECURITY_HEADERS,
-  });
-  res.end(buf);
-}
-
 function dispatchApiGet(
   pathname: string,
   parsedUrl: URL,
   projectRoot: string,
+  req: http.IncomingMessage,
   res: http.ServerResponse
 ): boolean {
+  if (pathname === "/api/watch") {
+    const dir = (parsedUrl.searchParams.get("path") || "").trim();
+    attachSentinelStream(dir, req, res);
+    return true;
+  }
+
   if (pathname === "/api/history") {
     const list = Array.from(sessionCache.values())
       .map((s) => ({
@@ -223,7 +206,14 @@ function dispatchApiGet(
     const id = pathname.replace("/api/report/", "").trim();
     const session = sessionCache.get(id);
     if (!session) sendJson(res, 404, { error: "Relatorio expirado." });
-    else sendJson(res, 200, session.report);
+    else {
+      sendJson(res, 200, {
+        ...session.report,
+        rollbackCount: /^https?:\/\//i.test(session.report.targetPath)
+          ? 0
+          : getJournalForTarget(session.report.targetPath).length,
+      });
+    }
     return true;
   }
 
@@ -239,7 +229,8 @@ function dispatchApiGet(
   }
 
   if (pathname.startsWith("/api/export/")) {
-    handleExportEndpoint(pathname, parsedUrl, res);
+    const scanId = pathname.replace("/api/export/", "").trim();
+    handleExtendedExport(scanId, parsedUrl, storeAdapter, res);
     return true;
   }
 
@@ -265,26 +256,26 @@ export async function handleHttpRequest(
     if (pathname === "/api/meta" && method === "GET") {
       const ollamaModels = await probeLocalOllamaModels();
       sendJson(res, 200, {
-        version: "1.0.0",
+        version: "2.0.0",
         cwd: process.cwd(),
         selfPath: projectRoot,
         demoAvailable: true,
+        mcpCommand: "npx hexward mcp",
         ollamaModels,
       });
       return;
     }
 
-    if (pathname === "/api/scan" && method === "POST") {
-      await handleScanEndpoint(req, res, projectRoot);
-      return;
+    if (method === "POST") {
+      if (pathname === "/api/scan") { await handleScanEndpoint(req, res, projectRoot); return; }
+      if (pathname === "/api/remediate") { await handleRemediateEndpoint(req, res); return; }
+      if (pathname === "/api/patch/apply") { await handleApplyPatchPost(req, res, storeAdapter); return; }
+      if (pathname === "/api/patch/rollback") { await handleRollbackPost(req, res, storeAdapter); return; }
+      if (pathname === "/api/guard/precommit") { await handlePreCommitInstallPost(req, res, storeAdapter); return; }
+      if (pathname === "/api/ai/ping") { await handleAiPingPost(req, res); return; }
     }
 
-    if (pathname === "/api/remediate" && method === "POST") {
-      await handleRemediateEndpoint(req, res);
-      return;
-    }
-
-    if (method === "GET" && dispatchApiGet(pathname, parsedUrl, projectRoot, res)) {
+    if (method === "GET" && dispatchApiGet(pathname, parsedUrl, projectRoot, req, res)) {
       return;
     }
 

@@ -1,17 +1,21 @@
 import { AiProviderConfig, Finding, RemediationSuggestion } from "../types";
 
-function buildDeterministicRemediation(finding: Finding): RemediationSuggestion {
+const AI_TIMEOUT_MS = 12_000;
+
+function buildDeterministicRemediation(finding: Finding, fallbackReason?: string): RemediationSuggestion {
   const highlighted = finding.snippet.filter((l) => l.highlight).map((l) => l.content).join("\n");
   const fallbackDiff =
     finding.suggestedPatch ||
     (highlighted
-      ? `- ${highlighted}\n+ // Aplique a correcao: ${finding.recommendation}`
+      ? `-${highlighted}\n+// Aplique a correcao: ${finding.recommendation}`
       : `// Consulte ${finding.file}:${finding.line}\n// ${finding.recommendation}`);
 
   return {
     explanation: `${finding.description}\n\nDiretriz tecnica: ${finding.recommendation}`,
+    simpleExplanation: `${finding.simpleDescription || finding.description}\n\nComo resolver: ${finding.simpleRecommendation || finding.recommendation}`,
     diff: fallbackDiff,
     source: "rule",
+    aiFallbackReason: fallbackReason,
   };
 }
 
@@ -22,7 +26,7 @@ function buildPrompt(finding: Finding): string {
 
   return [
     "Voce e um engenheiro especialista em Application Security (AppSec) e refatoracao segura.",
-    "Analise o achado estatico abaixo e responda ESTRITAMENTE em JSON valido com as chaves \"explanation\" (string objetiva em portugues, sem emojis) e \"diff\" (patch unified diff contendo apenas as linhas removidas com '-' e adicionadas com '+').",
+    "Analise o achado estatico abaixo e responda ESTRITAMENTE em JSON valido com as chaves \"explanation\" (explicacao tecnica objetiva em portugues, sem emojis), \"simpleExplanation\" (explicacao simples para iniciantes, sem jargoes) e \"diff\" (patch unified diff contendo apenas as linhas removidas com '-' e adicionadas com '+').",
     "",
     `Regra: ${finding.ruleId} - ${finding.title}`,
     `Severidade: ${finding.severity}`,
@@ -34,26 +38,32 @@ function buildPrompt(finding: Finding): string {
   ].join("\n");
 }
 
-function parseModelJson(rawText: string): { explanation: string; diff: string } | null {
+function parseModelJson(rawText: string): { explanation: string; simpleExplanation?: string; diff: string } | null {
   const cleaned = rawText
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/, "");
 
-  try {
-    const parsed = JSON.parse(cleaned) as { explanation?: string; diff?: string };
+  const tryExtract = (candidate: string) => {
+    const parsed = JSON.parse(candidate) as { explanation?: string; simpleExplanation?: string; diff?: string };
     if (parsed.explanation && parsed.diff) {
-      return { explanation: String(parsed.explanation), diff: String(parsed.diff) };
+      return {
+        explanation: String(parsed.explanation),
+        simpleExplanation: parsed.simpleExplanation ? String(parsed.simpleExplanation) : undefined,
+        diff: String(parsed.diff),
+      };
     }
+    return null;
+  };
+
+  try {
+    return tryExtract(cleaned);
   } catch {
     const start = cleaned.indexOf("{");
     const end = cleaned.lastIndexOf("}");
     if (start >= 0 && end > start) {
       try {
-        const sub = JSON.parse(cleaned.slice(start, end + 1)) as { explanation?: string; diff?: string };
-        if (sub.explanation && sub.diff) {
-          return { explanation: String(sub.explanation), diff: String(sub.diff) };
-        }
+        return tryExtract(cleaned.slice(start, end + 1));
       } catch {
         return null;
       }
@@ -62,51 +72,60 @@ function parseModelJson(rawText: string): { explanation: string; diff: string } 
   return null;
 }
 
-function validateSafeLocalBaseUrl(rawUrl: string | undefined, defaultUrl: string): string {
-  if (!rawUrl) return defaultUrl;
-  const parsed = new URL(rawUrl);
+export function normalizeProviderBaseUrl(rawUrl: string | undefined, defaultUrl: string): string {
+  if (!rawUrl || !rawUrl.trim()) return defaultUrl;
+  const parsed = new URL(rawUrl.trim());
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error("Protocolo de URL invalido para provedor de IA.");
   }
-  return parsed.origin;
+  const cleanPath = parsed.pathname.replace(/\/+$/, "").replace(/\/chat\/completions$/i, "");
+  return `${parsed.origin}${cleanPath}`;
 }
 
-async function callOllama(config: AiProviderConfig, prompt: string): Promise<RemediationSuggestion | null> {
-  const base = validateSafeLocalBaseUrl(config.baseUrl, "http://127.0.0.1:11434");
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = AI_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callOllama(config: AiProviderConfig, prompt: string): Promise<RemediationSuggestion> {
+  const base = normalizeProviderBaseUrl(config.baseUrl, "http://127.0.0.1:11434");
   const model = config.model || "qwen2.5-coder:7b";
 
-  const res = await fetch(`${base}/api/generate`, {
+  const res = await fetchWithTimeout(`${base}/api/generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      prompt,
-      format: "json",
-      stream: false,
-    }),
+    body: JSON.stringify({ model, prompt, format: "json", stream: false }),
   });
 
-  if (!res.ok) return null;
+  if (!res.ok) throw new Error(`Ollama retornou HTTP ${res.status}`);
   const data = (await res.json()) as { response?: string };
   const parsed = data.response ? parseModelJson(data.response) : null;
-  if (!parsed) return null;
+  if (!parsed) throw new Error("Resposta JSON invalida do modelo Ollama.");
 
   return { ...parsed, source: "ai", model: `ollama/${model}` };
 }
 
-async function callOpenAiCompatible(config: AiProviderConfig, prompt: string): Promise<RemediationSuggestion | null> {
+async function callOpenAiCompatible(config: AiProviderConfig, prompt: string): Promise<RemediationSuggestion> {
   const apiKey = config.apiKey || process.env.OPENAI_API_KEY;
-  if (!apiKey) return null;
+  const base = normalizeProviderBaseUrl(config.baseUrl, "https://api.openai.com");
+  const isLocalServer = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/i.test(base);
+  if (!apiKey && !isLocalServer) {
+    throw new Error("Informe a chave de API para o provedor OpenAI/compativel.");
+  }
 
-  const base = validateSafeLocalBaseUrl(config.baseUrl, "https://api.openai.com");
   const model = config.model || "gpt-4o-mini";
+  const v1Prefix = base.endsWith("/v1") ? base : `${base}/v1`;
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
-  const res = await fetch(`${base}/v1/chat/completions`, {
+  const res = await fetchWithTimeout(`${v1Prefix}/chat/completions`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
+    headers,
     body: JSON.stringify({
       model,
       temperature: 0.1,
@@ -115,43 +134,38 @@ async function callOpenAiCompatible(config: AiProviderConfig, prompt: string): P
     }),
   });
 
-  if (!res.ok) return null;
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
+  if (!res.ok) throw new Error(`Endpoint OpenAI-compativel retornou HTTP ${res.status}`);
+  const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
   const text = data.choices?.[0]?.message?.content;
   const parsed = text ? parseModelJson(text) : null;
-  if (!parsed) return null;
+  if (!parsed) throw new Error("Modelo nao retornou JSON estruturado valido.");
 
   return { ...parsed, source: "ai", model };
 }
 
-async function callGemini(config: AiProviderConfig, prompt: string): Promise<RemediationSuggestion | null> {
+async function callGemini(config: AiProviderConfig, prompt: string): Promise<RemediationSuggestion> {
   const apiKey = config.apiKey || process.env.GEMINI_API_KEY;
-  if (!apiKey) return null;
+  if (!apiKey) throw new Error("Informe a chave de API do Google Gemini.");
 
-  const model = config.model || "gemini-2.0-flash";
+  const model = config.model || "gemini-2.5-flash";
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const res = await fetch(endpoint, {
+  const res = await fetchWithTimeout(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: "application/json",
-      },
+      generationConfig: { temperature: 0.1, responseMimeType: "application/json" },
     }),
   });
 
-  if (!res.ok) return null;
+  if (!res.ok) throw new Error(`API Gemini retornou HTTP ${res.status}`);
   const data = (await res.json()) as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
   };
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
   const parsed = text ? parseModelJson(text) : null;
-  if (!parsed) return null;
+  if (!parsed) throw new Error("Resposta Gemini fora do formato esperado.");
 
   return { ...parsed, source: "ai", model };
 }
@@ -165,37 +179,74 @@ export async function generateRemediation(
   }
 
   const prompt = buildPrompt(finding);
-
   try {
-    let result: RemediationSuggestion | null = null;
-    if (aiConfig.provider === "ollama") {
-      result = await callOllama(aiConfig, prompt);
-    } else if (aiConfig.provider === "openai") {
-      result = await callOpenAiCompatible(aiConfig, prompt);
-    } else if (aiConfig.provider === "gemini") {
-      result = await callGemini(aiConfig, prompt);
-    }
-
-    if (result) return result;
-  } catch {
-    // Em caso de indisponibilidade do modelo, retorna correcao deterministica da regra
+    if (aiConfig.provider === "ollama") return await callOllama(aiConfig, prompt);
+    if (aiConfig.provider === "openai") return await callOpenAiCompatible(aiConfig, prompt);
+    if (aiConfig.provider === "gemini") return await callGemini(aiConfig, prompt);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "Provedor de IA indisponivel no momento.";
+    return buildDeterministicRemediation(finding, reason);
   }
 
   return buildDeterministicRemediation(finding);
 }
 
-export async function probeLocalOllamaModels(baseUrl = "http://127.0.0.1:11434"): Promise<string[]> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1200);
+export async function pingAiProvider(config?: AiProviderConfig): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  message: string;
+}> {
+  const t0 = Date.now();
+  if (!config) {
+    return { ok: true, latencyMs: 1, message: "Motor deterministico offline pronto (0ms, sem necessidade de chave)." };
+  }
+
   try {
-    const cleanBase = validateSafeLocalBaseUrl(baseUrl, "http://127.0.0.1:11434");
-    const res = await fetch(`${cleanBase}/api/tags`, { signal: controller.signal });
+    if (config.provider === "ollama") {
+      const base = normalizeProviderBaseUrl(config.baseUrl, "http://127.0.0.1:11434");
+      const res = await fetchWithTimeout(`${base}/api/tags`, { method: "GET" }, 3500);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { models?: Array<{ name?: string }> };
+      const count = (data.models || []).length;
+      return { ok: true, latencyMs: Date.now() - t0, message: `Ollama conectado (${count} modelo(s) disponiveis).` };
+    }
+
+    if (config.provider === "openai") {
+      const base = normalizeProviderBaseUrl(config.baseUrl, "https://api.openai.com");
+      const v1 = base.endsWith("/v1") ? base : `${base}/v1`;
+      const headers: Record<string, string> = {};
+      if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
+      const res = await fetchWithTimeout(`${v1}/models`, { method: "GET", headers }, 4500);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return { ok: true, latencyMs: Date.now() - t0, message: `Endpoint OpenAI/compativel respondeu com sucesso.` };
+    }
+
+    if (config.provider === "gemini") {
+      if (!config.apiKey) throw new Error("Chave Gemini ausente.");
+      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(config.apiKey)}`;
+      const res = await fetchWithTimeout(url, { method: "GET" }, 4500);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return { ok: true, latencyMs: Date.now() - t0, message: "Google Gemini autenticado e pronto." };
+    }
+
+    return { ok: false, latencyMs: Date.now() - t0, message: "Provedor desconhecido." };
+  } catch (err) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - t0,
+      message: `Falha na conexao: ${err instanceof Error ? err.message : "erro de rede"}`,
+    };
+  }
+}
+
+export async function probeLocalOllamaModels(baseUrl = "http://127.0.0.1:11434"): Promise<string[]> {
+  try {
+    const cleanBase = normalizeProviderBaseUrl(baseUrl, "http://127.0.0.1:11434");
+    const res = await fetchWithTimeout(`${cleanBase}/api/tags`, { method: "GET" }, 1200);
     if (!res.ok) return [];
     const data = (await res.json()) as { models?: Array<{ name?: string }> };
     return (data.models || []).map((m) => m.name || "").filter(Boolean);
   } catch {
     return [];
-  } finally {
-    clearTimeout(timer);
   }
 }

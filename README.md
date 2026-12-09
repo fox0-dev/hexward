@@ -8,10 +8,12 @@
   <a href="https://github.com/fox0-dev/hexward/actions">
     <img src="https://github.com/fox0-dev/hexward/actions/workflows/ci.yml/badge.svg" alt="Status da Pipeline CI" />
   </a>
+  <img src="https://img.shields.io/badge/Versao-2.0.0-6366f1?style=flat-square&labelColor=121722" alt="HexWard 2.0.0" />
   <img src="https://img.shields.io/badge/Node.js-%3E%3D18.18-10b981?style=flat-square&labelColor=121722" alt="Node.js >= 18.18" />
-  <img src="https://img.shields.io/badge/TypeScript-5.7_Strict-3b82f6?style=flat-square&labelColor=121722" alt="TypeScript 5.7" />
+  <img src="https://img.shields.io/badge/TypeScript-5.7_AST_Taint-3b82f6?style=flat-square&labelColor=121722" alt="TypeScript 5.7 AST Taint" />
   <img src="https://img.shields.io/badge/Subdependencias-Zero-38bdf8?style=flat-square&labelColor=121722" alt="Zero subdependências" />
-  <img src="https://img.shields.io/badge/Padrao-SARIF_2.1.0-eab308?style=flat-square&labelColor=121722" alt="SARIF 2.1.0" />
+  <img src="https://img.shields.io/badge/Padroes-SARIF_2.1_%2B_CycloneDX_1.5-eab308?style=flat-square&labelColor=121722" alt="SARIF 2.1.0 & CycloneDX 1.5" />
+  <img src="https://img.shields.io/badge/MCP_Server-Integrado-a855f7?style=flat-square&labelColor=121722" alt="MCP Server Nativo" />
   <a href="./LICENSE">
     <img src="https://img.shields.io/badge/Licenca-MIT-e8eef7?style=flat-square&labelColor=121722" alt="Licença MIT" />
   </a>
@@ -34,13 +36,13 @@
 
 Ferramentas corporativas de segurança estática costumam exigir servidores pesados, contas em nuvem ou configurações extensas antes de mostrar o primeiro alerta — enquanto linters comuns ignoram vazamentos de credenciais por entropia, vulnerabilidades em dependências (`CVEs`) e degradação arquitetural.
 
-O **HEXWARD** unifica **segurança de aplicações (AppSec)** e **qualidade arquitetural** em uma única ferramenta leve, local e imediata:
+O **HEXWARD 2.0** unifica **segurança de aplicações (AppSec)**, **rastreamento de fluxo de dados por compilador (`AST Taint Tracking`)**, **auto-cura verificada com IA** e **qualidade arquitetural** em uma plataforma local, autônoma e imediata:
 
-- **SAST via Árvore Sintática (`AST`) + Poliglota**: analisa a estrutura sintática real de JavaScript/TypeScript (`JSX`/`TSX`) e inspeciona Python, PowerShell, Shell e Dockerfiles.
-- **Caça a Segredos por Assinatura + Entropia de Shannon**: detecta desde chaves AWS/Stripe/GitHub/Discord até tokens proprietários medindo a aleatoriedade matemática de cada string.
-- **Saúde Arquitetural & Detecção de Clones**: calcula a **complexidade ciclomática** de cada função, aponta módulos monolíticos e encontra código duplicado por *sliding-window hashing*.
-- **Auditoria de Supply-Chain & OSV.dev**: fiscaliza scripts maliciosos de instalação (`preinstall`/`postinstall`), pacotes sem versão fixa e vulnerabilidades publicadas em lote na base aberta **[OSV.dev](https://osv.dev/)**.
-- **Zero Subdependências Transitivas**: construído sobre a biblioteca padrão do Node.js + compilador `typescript` oficial (`0` vulnerabilidades no `npm audit` e nota **100/100 `A+`** auditando a si mesmo).
+- **AST Taint Tracking Inter-Variáveis + Detector de Riscos de IA**: rastreia o caminho completo `Fonte -> Variáveis Intermediárias -> Sink` (eliminando falsos positivos quando há sanitizadores como `parseInt`/`Number`), detecta *LLM Prompt Injection*, `jwt.decode` sem verificação, SSRF e inspeciona Python, PowerShell, Shell e Dockerfiles.
+- **Auto-Cura em Circuito Fechado + Cortina Visual Antes/Depois**: valida a sintaxe via compilador TypeScript na memória antes de aplicar correções no disco, cria snapshot automático com **Rollback em 1 clique** e suporta **Ollama Local**, **OpenAI/Groq/OpenRouter** e **Google Gemini** (com teste de Ping ao vivo).
+- **Modo Sentinela em Tempo Real (`SSE`) + Máquina do Tempo Git**: monitora `Ctrl+S` no seu editor atualizando nota e radar automaticamente em milissegundos, além de um *Time-Scrubber* interativo a 60fps.
+- **Interface Bilíngue (`Linguagem Simples` <-> `Modo Engenheiro`)**: tela de apresentação inicial onde qualquer iniciante ou engenheiro sênior escolhe o nível de explicação, unindo *Inline Peek* (estilo Linear), caminho interativo (estilo Wiz) e cortina comparadora.
+- **Raio-X de Superfície de API, Ciclos, SBOM CycloneDX 1.5 & Servidor MCP Nativo**: mapeia rotas HTTP expostas, calcula o *Blast Radius* de cada falha, instala *Git Pre-Commit Hook* em 1 clique, exporta **CycloneDX 1.5 / Certificado HTML / Badge SVG / SARIF 2.1.0** e roda como **MCP Server (`npx hexward mcp`)** para Cursor, VS Code e Claude Code — mantendo **zero subdependências** e nota **100/100 `A+`** na própria auto-auditoria.
 
 <p align="center">
   <img src="./docs/assets/pipeline-flow.svg" alt="Fluxo de inspeção em 4 estágios do Hexward" width="100%" />

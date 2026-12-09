@@ -1,5 +1,6 @@
 const AI_STORAGE_KEY = "hexward_ai_config_v1";
 const THEME_KEY = "hexward_theme_v1";
+const LANG_MODE_KEY = "hexward_lang_mode_v2";
 const TRIAGE_KEY = "hexward_triage_v1";
 
 export async function fetchServerMeta() {
@@ -24,7 +25,7 @@ export async function fetchHistory() {
 
 export async function fetchCachedReport(scanId) {
   const res = await fetch(`/api/report/${encodeURIComponent(scanId)}`);
-  if (!res.ok) throw new Error("Relatorio expirado em memoria.");
+  if (!res.ok) throw new Error("Relatório expirado em memória.");
   return res.json();
 }
 
@@ -54,8 +55,50 @@ export async function requestRemediationApi(scanId, findingId, aiConfig) {
     body: JSON.stringify({ scanId, findingId, aiConfig }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Falha ao gerar sugestao de correcao.");
+  if (!res.ok) throw new Error(data.error || "Falha ao gerar sugestão de correção.");
   return data;
+}
+
+export async function applyVerifiedPatchApi(scanId, findingId, customDiff, offline) {
+  const res = await fetch("/api/patch/apply", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scanId, findingId, customDiff, offline }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Não foi possível aplicar o patch.");
+  return data;
+}
+
+export async function rollbackPatchApi(scanId, offline) {
+  const res = await fetch("/api/patch/rollback", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scanId, offline }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Falha ao desfazer alteração.");
+  return data;
+}
+
+export async function installPreCommitApi(scanId) {
+  const res = await fetch("/api/guard/precommit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scanId }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Não foi possível instalar o hook.");
+  return data;
+}
+
+export async function pingAiProviderApi(aiConfig) {
+  const res = await fetch("/api/ai/ping", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ aiConfig }),
+  });
+  return res.json();
 }
 
 export function loadAiConfig() {
@@ -70,7 +113,7 @@ export function loadAiConfig() {
 }
 
 export function saveAiConfig(config) {
-  if (!config || config.provider === "none") {
+  if (!config || !config.provider || config.provider === "none") {
     sessionStorage.removeItem(AI_STORAGE_KEY);
     return;
   }
@@ -83,6 +126,15 @@ export function loadTheme() {
 
 export function saveTheme(theme) {
   localStorage.setItem(THEME_KEY, theme);
+}
+
+export function loadLangMode() {
+  const v = localStorage.getItem(LANG_MODE_KEY);
+  return v === "engineer" ? "engineer" : "simple";
+}
+
+export function saveLangMode(mode) {
+  localStorage.setItem(LANG_MODE_KEY, mode === "engineer" ? "engineer" : "simple");
 }
 
 export function loadTriageMap() {

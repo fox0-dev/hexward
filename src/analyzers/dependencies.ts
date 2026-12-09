@@ -15,8 +15,10 @@ interface ParsedDep {
 const RISKY_HOOK_RE = /\b(?:curl|wget|powershell|pwsh|nc|ncat|bash\s+-c|sh\s+-c|Invoke-WebRequest)\b/i;
 
 function cleanSemver(raw: string): string | null {
-  const cleaned = raw.trim().replace(/^[~^>=<v\s]+/, "");
-  return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(cleaned) ? cleaned : null;
+  const m = /(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/.exec(raw.trim());
+  if (m) return m[1];
+  const twoPart = /^[\^~>=<\s]*(\d+\.\d+)$/.exec(raw.trim());
+  return twoPart ? `${twoPart[1]}.0` : null;
 }
 
 function findLineOfKey(lines: string[], key: string): number {
@@ -87,13 +89,14 @@ function inspectPackageJsonFile(file: ScannedFile, deps: ParsedDep[], findings: 
 }
 
 function inspectRequirementsFile(file: ScannedFile, deps: ParsedDep[]): void {
-  const reqLineRe = /^([A-Za-z0-9_.-]+)\s*==\s*([0-9A-Za-z_.-]+)/;
+  const reqLineRe = /^([A-Za-z0-9_.-]+)(?:\[[A-Za-z0-9_,.-]+\])?\s*(?:==|~=|>=)\s*([0-9]+\.[0-9]+(?:\.[0-9A-Za-z_.-]+)?)/;
   for (let i = 0; i < file.lines.length; i++) {
-    const line = file.lines[i].trim();
-    if (!line || line.startsWith("#")) continue;
+    const line = file.lines[i].split("#")[0].trim();
+    if (!line) continue;
     const m = reqLineRe.exec(line);
     if (m) {
-      deps.push({ ecosystem: "PyPI", name: m[1], version: m[2], manifestFile: file.relPath, line: i + 1 });
+      const ver = /^\d+\.\d+$/.test(m[2]) ? `${m[2]}.0` : m[2];
+      deps.push({ ecosystem: "PyPI", name: m[1], version: ver, manifestFile: file.relPath, line: i + 1 });
     }
   }
 }
@@ -212,7 +215,11 @@ export async function analyzeDependencies(
       if (!dep || vulns.length === 0) continue;
 
       vulnerableSet.add(`${dep.ecosystem}:${dep.name}@${dep.version}`);
-      const top = vulns[0];
+      const sevRank: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+      const sortedVulns = [...vulns].sort(
+        (a, b) => sevRank[mapOsvSeverity(a)] - sevRank[mapOsvSeverity(b)]
+      );
+      const top = sortedVulns[0];
       const vulnId = String(top.id || "OSV-UNKNOWN");
       const summary = String(top.summary || top.details || `Vulnerabilidade em ${dep.name}@${dep.version}`).slice(0, 220);
       const severity = mapOsvSeverity(top);

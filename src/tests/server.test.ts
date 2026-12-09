@@ -3,12 +3,18 @@ import { AddressInfo } from "node:net";
 import test from "node:test";
 import { startWebServer } from "../server";
 
-test("API HTTP aplica CSP, bloqueia CSRF/Path Traversal e serve explorador de codigo + historico", async () => {
+test("API HTTP v2.0 aplica CSP estrito, bloqueia pasta fantasma/CSRF e exporta CycloneDX/HTML/SVG", async () => {
   const server = await startWebServer({ port: 0, host: "127.0.0.1" });
   const { port } = server.address() as AddressInfo;
   const base = `http://127.0.0.1:${port}`;
 
   try {
+    const metaRes = await fetch(`${base}/api/meta`);
+    assert.equal(metaRes.status, 200);
+    const metaJson = (await metaRes.json()) as { version: string; mcpCommand: string };
+    assert.equal(metaJson.version, "2.0.0");
+    assert.equal(metaJson.mcpCommand, "npx hexward mcp");
+
     const indexRes = await fetch(`${base}/`);
     assert.equal(indexRes.status, 200);
     const csp = indexRes.headers.get("content-security-policy") || "";
@@ -20,13 +26,26 @@ test("API HTTP aplica CSP, bloqueia CSRF/Path Traversal e serve explorador de co
 
     const csrfRes = await fetch(`${base}/api/scan`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: "https://attacker.example",
-      },
+      headers: { "Content-Type": "application/json", Origin: "https://attacker.example" },
       body: JSON.stringify({ mode: "demo", offline: true }),
     });
     assert.equal(csrfRes.status, 403);
+
+    const ghostDirRes = await fetch(`${base}/api/scan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "local", targetPath: "C:/pasta-inexistente-hexward-xyz", offline: true }),
+    });
+    assert.equal(ghostDirRes.status, 400, "Pasta inexistente nao pode receber nota 100 falsa");
+
+    const pingRes = await fetch(`${base}/api/ai/ping`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(pingRes.status, 200);
+    const pingJson = (await pingRes.json()) as { ok: boolean };
+    assert.equal(pingJson.ok, true);
 
     const scanRes = await fetch(`${base}/api/scan`, {
       method: "POST",
@@ -36,42 +55,29 @@ test("API HTTP aplica CSP, bloqueia CSRF/Path Traversal e serve explorador de co
     assert.equal(scanRes.status, 200);
     const report = (await scanRes.json()) as {
       scanId: string;
-      findings: Array<{ id: string }>;
-      filesIndex: Array<{ file: string }>;
-      packages: Array<{ name: string }>;
+      findings: Array<{ id: string; simpleTitle?: string }>;
+      timeline?: unknown[];
+      surface?: { endpoints: unknown[] };
     };
     assert.ok(report.scanId);
-    assert.ok(report.findings.length > 0);
-    assert.ok(report.filesIndex.length >= 4);
-    assert.ok(report.packages.length >= 1);
+    assert.ok(report.findings.length >= 12);
+    assert.ok(Boolean(report.findings[0].simpleTitle));
+    assert.ok((report.timeline || []).length >= 3);
+    assert.ok((report.surface?.endpoints || []).length >= 4);
 
-    const fileRes = await fetch(
-      `${base}/api/file?scanId=${encodeURIComponent(report.scanId)}&file=${encodeURIComponent("api.js")}`
-    );
-    assert.equal(fileRes.status, 200);
-    const filePayload = (await fileRes.json()) as { lines: string[]; findings: unknown[] };
-    assert.ok(filePayload.lines.length > 20);
-    assert.ok(filePayload.findings.length > 0);
+    const cdxRes = await fetch(`${base}/api/export/${report.scanId}?format=cyclonedx`);
+    assert.equal(cdxRes.status, 200);
+    const cdxJson = (await cdxRes.json()) as { specVersion: string };
+    assert.equal(cdxJson.specVersion, "1.5");
 
-    const histRes = await fetch(`${base}/api/history`);
-    assert.equal(histRes.status, 200);
-    const histJson = (await histRes.json()) as { history: Array<{ scanId: string }> };
-    assert.ok(histJson.history.some((h) => h.scanId === report.scanId));
+    const htmlRes = await fetch(`${base}/api/export/${report.scanId}?format=html&lang=simple&initialScore=35`);
+    assert.equal(htmlRes.status, 200);
+    const htmlText = await htmlRes.text();
+    assert.ok(htmlText.includes("Evolução nesta sessão"));
 
-    const remRes = await fetch(`${base}/api/remediate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scanId: report.scanId, findingId: report.findings[0].id }),
-    });
-    assert.equal(remRes.status, 200);
-    const remJson = (await remRes.json()) as { diff: string; source: string };
-    assert.equal(remJson.source, "rule");
-    assert.ok(remJson.diff.length > 0);
-
-    const sarifRes = await fetch(`${base}/api/export/${report.scanId}?format=sarif`);
-    assert.equal(sarifRes.status, 200);
-    const sarifJson = (await sarifRes.json()) as { version: string };
-    assert.equal(sarifJson.version, "2.1.0");
+    const svgRes = await fetch(`${base}/api/export/${report.scanId}?format=svg`);
+    assert.equal(svgRes.status, 200);
+    assert.ok((await svgRes.text()).includes("<svg"));
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

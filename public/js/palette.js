@@ -43,13 +43,35 @@ export function renderFloatingDock(dockEl, state, handlers) {
     return;
   }
 
+  const isSimple = state.langMode === "simple";
   dockEl.classList.remove("hidden");
+  const routesCount = state.report.surface?.endpoints?.length || 0;
+
   const items = [
-    { id: "overview", label: "Resumo", ic: "overview", pill: state.report.score.grade },
-    { id: "findings", label: "Falhas & IA", ic: "spark", pill: String(state.report.findings.length) },
-    { id: "explorer", label: "Código", ic: "code", pill: String(state.report.filesIndex.length) },
-    { id: "architecture", label: "Organização", ic: "layers", pill: String(state.report.duplicates.length) },
-    { id: "dependencies", label: "Bibliotecas", ic: "package", pill: String(state.report.packages.length) },
+    {
+      id: "overview",
+      label: isSimple ? "Painel 4-em-1" : "Triage 4-em-1",
+      ic: "spark",
+      pill: `${state.report.score.overall} ${state.report.score.grade}`,
+    },
+    {
+      id: "architecture",
+      label: isSimple ? "Rotas & Estrutura" : "Superfície & Ciclos",
+      ic: "layers",
+      pill: String(routesCount),
+    },
+    {
+      id: "dependencies",
+      label: isSimple ? "Bibliotecas" : "Pacotes OSV",
+      ic: "package",
+      pill: String(state.report.packages.length),
+    },
+    {
+      id: "explorer",
+      label: isSimple ? "Arquivos" : "Código",
+      ic: "code",
+      pill: String(state.report.filesIndex.length),
+    },
   ];
 
   for (const item of items) {
@@ -75,25 +97,25 @@ export function renderFloatingDock(dockEl, state, handlers) {
       {
         type: "button",
         className: "dock-btn",
-        title: "Voltar ao Spotlight inicial para analisar outro projeto",
+        title: "Voltar à Tela de Apresentação Inicial",
         onClick: handlers.onResetHome,
       },
       icon("search", 15),
-      el("span", {}, "Novo Scan")
+      el("span", {}, "Início")
     )
   );
 }
 
 export function createPaletteActions(state, handlers) {
   const base = [
-    { label: "Nova Análise (Voltar ao Spotlight Inicial)", hint: "Início", run: handlers.onResetHome },
+    { label: "Alternar entre Linguagem Simples e Modo Engenheiro", hint: "Tecla M", run: handlers.onToggleLang },
+    { label: "Voltar para a Tela de Apresentação Inicial", hint: "Início", run: handlers.onResetHome },
     { label: "Escolher Pasta do Computador Visualmente", hint: "Pasta", run: handlers.onBrowseFolder },
-    { label: "Configurar IA (Ollama Local, ChatGPT ou Gemini)", hint: "IA", run: handlers.onOpenAi },
-    { label: "Iniciar Demonstração Guiada (5 passos)", hint: "Tour", run: handlers.onStartTour },
-    { label: "Carregar Projeto Vulnerável de Teste (Demo)", hint: "Scan", run: handlers.onRunDemo },
-    { label: "Executar Auto-Auditoria do HexWard (100/100)", hint: "Scan", run: handlers.onRunSelf },
+    { label: "Configurar e Testar IA (Ollama, GPT, Groq, Gemini)", hint: "IA", run: handlers.onOpenAi },
+    { label: "Carregar Projeto Demo Interativo 2.0", hint: "Demo", run: handlers.onRunDemo },
+    { label: "Executar Auto-Auditoria do HexWard (100/100 A+)", hint: "Self", run: handlers.onRunSelf },
     { label: "Abrir Glossário Simplificado", hint: "Ajuda", run: handlers.onOpenGlossary },
-    { label: "Alternar Tema Escuro / Claro", hint: "UI", run: handlers.onToggleTheme },
+    { label: "Alternar Tema Escuro / Claro", hint: "Tema", run: handlers.onToggleTheme },
   ];
 
   for (const h of state.history || []) {
@@ -106,8 +128,8 @@ export function createPaletteActions(state, handlers) {
 
   if (state.report) {
     base.push(
-      { label: "Ir para Resumo Executivo", hint: "Dock", run: () => handlers.onSelectNav("overview") },
-      { label: "Ir para Falhas & Patches IA", hint: "Dock", run: () => handlers.onSelectNav("findings") },
+      { label: "Ir para Painel Unificado 4-em-1", hint: "Dock", run: () => handlers.onSelectNav("overview") },
+      { label: "Ir para Superfície de Rotas & Arquitetura", hint: "Dock", run: () => handlers.onSelectNav("architecture") },
       { label: "Ir para Explorador de Código", hint: "Dock", run: () => handlers.onSelectNav("explorer") }
     );
     for (const f of state.report.filesIndex) {

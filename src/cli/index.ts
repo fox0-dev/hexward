@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import { runProjectScan } from "../core/scanner";
+import { startMcpStdioServer } from "../mcp/server";
+import { toCycloneDxSbom, toSvgScoreBadge } from "../reporters/cyclonedx";
+import { toHtmlCertificate } from "../reporters/html-certificate";
 import { toMarkdownReport, toSarifReport } from "../reporters/sarif";
 import { startWebServer } from "../server";
 import { cloneGitHubRepoShallow, parseGitHubRepoUrl } from "../utils/git-clone";
@@ -10,20 +13,24 @@ import { printTerminalReport, shouldFailBuild } from "./terminal-printer";
 
 function printHelp(): void {
   console.log(`
-hexward v1.0.0 - Auditor de Seguranca (SAST), Segredos e Arquitetura
+hexward v2.0.0 - Plataforma Autonoma de Engenharia AppSec, AST Taint & IA
 
 Uso:
   hexward serve [--port 4040] [--host 127.0.0.1]
-      Inicia o painel web interativo local.
+      Inicia o painel web interativo 4-em-1 com Sentinela em Tempo Real.
 
   hexward demo [--auto] [--offline]
-      Executa apresentacao interativa ao vivo no terminal (Sandbox + Diff + Auto-Auditoria).
+      Executa demonstracao interativa ao vivo (Sandbox + Auto-Patch + Auto-Auditoria).
+
+  hexward mcp
+      Inicia o Servidor MCP (Model Context Protocol) via stdio para Cursor, Claude e VS Code.
 
   hexward scan [caminho_ou_url_github] [opcoes]
-      Executa varredura estatica via terminal ou pipeline CI.
+      Executa varredura estatica completa via terminal ou pipeline CI.
 
 Opcoes de scan:
-  --format <table|json|sarif|md>   Formato de saida (padrao: table)
+  --format <table|json|sarif|md|cyclonedx|html|svg>
+                                   Formato de saida (padrao: table)
   --out <arquivo>                  Salva o relatorio no caminho especificado
   --fail-on <critical|high|medium|low|none>
                                    Retorna exit code 1 se houver achados no nivel (padrao: none)
@@ -77,13 +84,12 @@ async function handleScanCommand(args: string[]): Promise<void> {
   }
 
   let serialized = "";
-  if (format === "json") {
-    serialized = JSON.stringify(report, null, 2);
-  } else if (format === "sarif") {
-    serialized = JSON.stringify(toSarifReport(report), null, 2);
-  } else if (format === "md") {
-    serialized = toMarkdownReport(report);
-  }
+  if (format === "json") serialized = JSON.stringify(report, null, 2);
+  else if (format === "sarif") serialized = JSON.stringify(toSarifReport(report), null, 2);
+  else if (format === "md") serialized = toMarkdownReport(report);
+  else if (format === "cyclonedx") serialized = JSON.stringify(toCycloneDxSbom(report), null, 2);
+  else if (format === "html") serialized = toHtmlCertificate(report, "engineer");
+  else if (format === "svg") serialized = toSvgScoreBadge(report);
 
   if (outFile) {
     const content = serialized || JSON.stringify(report, null, 2);
@@ -109,6 +115,11 @@ async function main(): Promise<void> {
 
   const command = argv[0] && !argv[0].startsWith("-") ? argv[0] : "serve";
   const rest = argv[0] === command ? argv.slice(1) : argv;
+
+  if (command === "mcp") {
+    startMcpStdioServer();
+    return;
+  }
 
   if (command === "demo") {
     await handleDemoCommand(rest);
@@ -139,15 +150,14 @@ async function main(): Promise<void> {
     }
 
     const url = `http://${host}:${port}`;
-    console.log(`[hexward] Painel Web ativo em ${url}`);
-    console.log(`[hexward] Abrindo navegador automaticamente... (Pressione Ctrl+C para encerrar)`);
+    console.log(`[hexward 2.0] Painel Web 4-em-1 ativo em ${url}`);
+    console.log(`[hexward 2.0] Abrindo navegador automaticamente... (Pressione Ctrl+C para encerrar)`);
     if (!noOpen) {
       openBrowserUrl(url);
     }
     return;
   }
 
-  // Caso o usuario passe diretamente um caminho (ex.: hexward ./meu-app)
   await handleScanCommand(argv);
 }
 

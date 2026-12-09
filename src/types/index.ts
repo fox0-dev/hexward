@@ -15,16 +15,42 @@ export interface CodeLine {
 
 export interface RemediationSuggestion {
   explanation: string;
+  simpleExplanation?: string;
   diff: string;
   source: "rule" | "ai";
   model?: string;
+  aiFallbackReason?: string;
+}
+
+export interface TaintStep {
+  stage: "source" | "propagation" | "sink";
+  label: string;
+  simpleLabel: string;
+  detail: string;
+  simpleDetail: string;
+  line: number;
+  code: string;
+}
+
+export interface BlastRadiusInfo {
+  dependentFiles: number;
+  affectedRoutes: number;
+  affectedList: string[];
+}
+
+export interface PatchTargetInfo {
+  startLine: number;
+  endLine: number;
+  replacement: string;
 }
 
 export interface Finding {
   id: string;
   ruleId: string;
   title: string;
+  simpleTitle?: string;
   description: string;
+  simpleDescription?: string;
   severity: Severity;
   category: Category;
   cwe?: string;
@@ -35,7 +61,11 @@ export interface Finding {
   column?: number;
   snippet: CodeLine[];
   recommendation: string;
+  simpleRecommendation?: string;
   suggestedPatch?: string;
+  patchTarget?: PatchTargetInfo;
+  taintFlow?: TaintStep[];
+  blastRadius?: BlastRadiusInfo;
   confidence: "high" | "medium" | "low";
 }
 
@@ -87,6 +117,27 @@ export interface DependencyVulnerability {
   references: string[];
 }
 
+export interface ApiEndpointInfo {
+  method: string;
+  path: string;
+  file: string;
+  line: number;
+  hasAuthGuard: boolean;
+  hasValidation: boolean;
+  riskLevel: "high" | "medium" | "ok";
+}
+
+export interface CircularDependency {
+  files: [string, string];
+  cycle: string[];
+}
+
+export interface SurfaceReport {
+  endpoints: ApiEndpointInfo[];
+  cycles: CircularDependency[];
+  moduleEdgesCount: number;
+}
+
 export interface ScoreBreakdown {
   overall: number;
   grade: "A+" | "A" | "B" | "C" | "D" | "F";
@@ -94,6 +145,15 @@ export interface ScoreBreakdown {
   secrets: number;
   architecture: number;
   dependencies: number;
+}
+
+export interface GitTimelinePoint {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  simpleLabel: string;
+  date: string;
+  score: ScoreBreakdown;
 }
 
 export interface ScanSummary {
@@ -118,6 +178,8 @@ export interface ScanReport {
   duplicates: DuplicateBlock[];
   packages: PackageInventoryItem[];
   vulnerabilities: DependencyVulnerability[];
+  surface?: SurfaceReport;
+  timeline?: GitTimelinePoint[];
 }
 
 export interface ScanOptions {

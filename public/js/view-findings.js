@@ -40,9 +40,9 @@ function renderSplitDiff(diffText) {
 
   for (const line of lines) {
     if (line.startsWith("-")) {
-      delBuf.push(line.slice(1).trimStart());
+      delBuf.push(line.slice(1));
     } else if (line.startsWith("+")) {
-      addBuf.push(line.slice(1).trimStart());
+      addBuf.push(line.slice(1));
     } else {
       flushHunk();
       leftRows.push(el("div", { className: "diff-row" }, line || " "));

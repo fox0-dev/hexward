@@ -36,7 +36,7 @@ const POLYGLOT_RULES: LineRule[] = [
     severity: "critical",
     cwe: "CWE-502",
     owasp: "A08:2021 - Software and Data Integrity Failures",
-    pattern: /\b(?:pickle\.loads?\s*\(|yaml\.load\s*\([^)]*(?!SafeLoader))/,
+    pattern: /\b(?:pickle\.loads?\s*\(|yaml\.load\s*\((?![^)]*\b(?:C?SafeLoader|BaseLoader)\b)[^)]*\))/,
     recommendation: "Utilize formatos seguros como JSON ou yaml.safe_load().",
   },
   {

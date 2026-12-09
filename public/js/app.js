@@ -1,47 +1,58 @@
 import {
-  fetchCachedReport, fetchHistory, fetchServerMeta, loadAiConfig, loadTheme,
-  loadTriageMap, requestRemediationApi, runScanApi, saveTheme, saveTriageStatus,
+  fetchCachedReport, fetchHistory, fetchServerMeta, loadAiConfig,
+  loadLangMode, loadTheme, requestRemediationApi, runScanApi,
+  saveLangMode, saveTheme,
 } from "./api.js";
 import { clearNode, showToast } from "./dom.js";
 import {
-  handleAiConfigSubmit, openAiConfigModal, openFolderPickerModal, refreshAiHeaderBadge,
+  handleAiConfigSubmit, handleAiPingClick, openAiConfigModal,
+  openFolderPickerModal, refreshAiHeaderBadge,
 } from "./folder-modal.js";
-import {
-  createContextGuideBar, getTourStepNav, populateGlossaryModal, renderTourDock, startScanTelemetry,
-} from "./onboarding.js";
+import { populateGlossaryModal, startScanTelemetry } from "./onboarding.js";
 import { createPaletteActions, renderCommandPalette, renderFloatingDock } from "./palette.js";
+import {
+  connectSentinelStream, executeDiskPatch, executePreCommitInstall,
+  executeRollback, stopSentinelStream, syncSentinelIndicator, triggerReportDownload,
+} from "./sentinel-client.js";
 import { renderArchitectureView, renderDependenciesView } from "./view-arch-deps.js";
 import { renderCodeExplorerView } from "./view-explorer.js";
-import { renderFindingsWorkbench } from "./view-findings.js";
-import { renderLaunchpad, renderOverviewDashboard } from "./view-overview.js";
+import { renderUnifiedWorkbench } from "./view-unified.js";
+import { renderWelcomePresentation } from "./view-welcome.js";
 import { createBrandWordmark } from "./wordmark.js";
 
 const state = {
   theme: loadTheme(),
+  langMode: loadLangMode(),
+  introPillar: 0,
   mode: "local",
   targetInput: "",
   offline: false,
+  sentinelEnabled: true,
+  sentinelSource: null,
   meta: null,
   report: null,
+  initialSessionScore: null,
+  scrubberIdx: null,
   history: [],
   activeNav: "overview",
   severityFilter: "all",
   categoryFilter: "all",
-  groupBy: "none",
-  diffMode: "split",
   depFilter: "all",
   searchQuery: "",
   selectedFindingId: null,
   simulatedFixed: new Set(),
-  hiddenGuides: new Set(),
-  tourStep: -1,
-  triageMap: loadTriageMap(),
   remediationCache: new Map(),
   explorer: { selectedFile: null, fileFilter: "", highlightLine: null },
 };
 
 const refs = {
   brandLogoSlot: document.getElementById("brand-logo-slot"),
+  backIntroBtn: document.getElementById("btn-back-intro"),
+  sentinelBtn: document.getElementById("btn-sentinel-toggle"),
+  sentinelLabel: document.getElementById("sentinel-label"),
+  langSimpleBtn: document.getElementById("btn-lang-simple"),
+  langEngBtn: document.getElementById("btn-lang-eng"),
+  themeBtnLabel: document.getElementById("theme-btn-label"),
   activeProjectBar: document.getElementById("active-project-bar"),
   activeProjectLabel: document.getElementById("active-project-label"),
   headerAiLabel: document.getElementById("header-ai-label"),
@@ -51,7 +62,6 @@ const refs = {
   guideSlot: document.getElementById("context-guide-slot"),
   stage: document.getElementById("workspace-stage"),
   floatingDock: document.getElementById("floating-dock"),
-  tourDock: document.getElementById("tour-dock"),
   folderModal: document.getElementById("folder-modal"),
   folderBody: document.getElementById("folder-picker-body"),
   glossaryModal: document.getElementById("glossary-modal"),
@@ -67,6 +77,16 @@ function applyTheme(theme) {
   state.theme = theme;
   document.documentElement.setAttribute("data-theme", theme);
   saveTheme(theme);
+  if (refs.themeBtnLabel) refs.themeBtnLabel.textContent = theme === "dark" ? "Claro" : "Escuro";
+}
+
+function applyLangMode(nextMode) {
+  state.langMode = nextMode === "engineer" ? "engineer" : "simple";
+  saveLangMode(state.langMode);
+  refs.langSimpleBtn?.classList.toggle("active", state.langMode === "simple");
+  refs.langEngBtn?.classList.toggle("active", state.langMode === "engineer");
+  syncSentinelIndicator(state, refs);
+  renderAll();
 }
 
 function setAlert(msg) {
@@ -75,23 +95,22 @@ function setAlert(msg) {
 }
 
 function resetToHome() {
+  stopSentinelStream(state);
   state.report = null;
-  state.tourStep = -1;
+  state.initialSessionScore = null;
+  state.scrubberIdx = null;
   state.activeNav = "overview";
   setAlert("");
   renderAll();
 }
 
-function openGlossary() {
-  populateGlossaryModal(refs.glossaryList);
-  refs.glossaryModal.classList.remove("hidden");
-}
-
 function openFolderPicker() {
-  const startPath = state.mode === "local" && state.targetInput ? state.targetInput : state.meta?.cwd || "";
+  const startPath = state.targetInput && !state.targetInput.startsWith("https://")
+    ? state.targetInput
+    : state.meta?.cwd || "";
   void openFolderPickerModal(refs.folderModal, refs.folderBody, startPath, {
     onPickAndScan: (chosenPath) => {
-      setMode("local", true);
+      state.mode = "local";
       state.targetInput = chosenPath;
       void triggerScan();
     },
@@ -101,202 +120,129 @@ function openFolderPicker() {
 async function loadHistorySession(scanId) {
   try {
     state.report = await fetchCachedReport(scanId);
+    state.initialSessionScore = state.report.score.overall;
+    state.scrubberIdx = null;
     state.selectedFindingId = state.report.findings[0]?.id || null;
     state.explorer.selectedFile = state.report.filesIndex[0]?.file || null;
     state.activeNav = "overview";
+    connectSentinelStream(state, refs, renderAll);
     renderAll();
   } catch (err) {
     setAlert(err instanceof Error ? err.message : "Sessão expirada.");
   }
 }
 
-async function startInteractiveTour() {
-  if (!state.report) {
-    setMode("demo", true);
-    await triggerScan();
-  }
-  if (!state.report) return;
-  state.tourStep = 0;
-  state.activeNav = getTourStepNav(0);
-  renderAll();
-}
-
-async function previewAiPatchNow() {
-  if (!state.report || !state.report.findings.length) {
-    setMode("demo", true);
-    await triggerScan();
-  }
-  if (!state.report || !state.report.findings.length) return;
-  const withPatch = state.report.findings.find((f) => Boolean(f.suggestedPatch)) || state.report.findings[0];
-  state.selectedFindingId = withPatch.id;
-  state.severityFilter = "all";
-  state.categoryFilter = "all";
-  state.activeNav = "findings";
-  renderAll();
-}
-
-function getFilteredFindings() {
-  if (!state.report) return [];
-  const q = state.searchQuery.trim().toLowerCase();
-  return state.report.findings.filter((f) => {
-    if (state.severityFilter !== "all" && f.severity !== state.severityFilter) return false;
-    if (state.categoryFilter !== "all" && f.category !== state.categoryFilter) return false;
-    if (!q) return true;
-    return (
-      f.title.toLowerCase().includes(q) ||
-      f.file.toLowerCase().includes(q) ||
-      f.ruleId.toLowerCase().includes(q) ||
-      Boolean(f.cwe && f.cwe.toLowerCase().includes(q))
-    );
-  });
-}
-
-function renderTopbarAndTour() {
+function renderHeaderState() {
   const hasReport = Boolean(state.report);
+  refs.backIntroBtn?.classList.toggle("hidden", !hasReport);
   refs.activeProjectBar?.classList.toggle("hidden", !hasReport);
   if (hasReport && refs.activeProjectLabel) {
     refs.activeProjectLabel.textContent = `${state.report.targetName} · ${state.report.summary.durationMs}ms`;
   }
-
   clearNode(refs.guideSlot);
-  if (hasReport) {
-    const bar = createContextGuideBar(state.activeNav, state.hiddenGuides, {
-      onStartTour: () => void startInteractiveTour(),
-      onOpenGlossary: openGlossary,
-      onDismiss: (v) => { state.hiddenGuides.add(v); renderTopbarAndTour(); },
-    });
-    if (bar) refs.guideSlot.appendChild(bar);
-  }
-
-  renderTourDock(refs.tourDock, state.tourStep, {
-    onStep: (nextIdx, navTarget) => { state.tourStep = nextIdx; state.activeNav = navTarget; renderAll(); },
-    onClose: () => { state.tourStep = -1; renderTopbarAndTour(); },
-  });
+  syncSentinelIndicator(state, refs);
 }
 
 function renderStage() {
-  renderTopbarAndTour();
+  renderHeaderState();
 
   if (!state.report) {
-    renderLaunchpad(
+    renderWelcomePresentation(
       refs.stage,
       {
+        langMode: state.langMode,
+        introPillar: state.introPillar,
         mode: state.mode,
         currentInput: state.targetInput,
-        offline: state.offline,
         history: state.history,
         aiConfig: loadAiConfig(),
         ollamaModels: state.meta?.ollamaModels || [],
       },
       {
-        onSelectMode: (m) => { setMode(m); renderStage(); },
+        onSetLangMode: applyLangMode,
+        onRememberPillar: (idx) => { state.introPillar = idx; },
         onSyncInput: (val) => { state.targetInput = val; },
-        onToggleOffline: (val) => { state.offline = val; },
         onBrowseFolder: openFolderPicker,
-        onTriggerScan: () => void triggerScan(),
-        onStartTour: () => void startInteractiveTour(),
-        onRunDemo: () => { setMode("demo", true); void triggerScan(); },
-        onLoadHistory: (scanId) => void loadHistorySession(scanId),
+        onRunDemo: () => { state.mode = "demo"; void triggerScan(); },
+        onRunSelf: () => { state.mode = "self"; void triggerScan(); },
+        onRunGithub: (url) => { state.mode = "github"; state.targetInput = url; void triggerScan(); },
+        onLoadHistory: (id) => void loadHistorySession(id),
         onOpenAi: () => openAiConfigModal(refs.aiModal),
-        onPreviewAiPatch: () => void previewAiPatchNow(),
       }
     );
     return;
   }
 
-  if (state.activeNav === "overview") {
-    renderOverviewDashboard(refs.stage, state.report, state.simulatedFixed, {
-      onJumpSeverity: (sev) => { state.severityFilter = sev; state.activeNav = "findings"; renderAll(); },
-      onInspectFinding: (id) => {
-        state.selectedFindingId = id;
-        state.severityFilter = "all";
-        state.categoryFilter = "all";
-        state.activeNav = "findings";
-        renderAll();
-      },
-      onOpenAi: () => openAiConfigModal(refs.aiModal),
-      onToggleSimulate: (id) => {
-        if (state.simulatedFixed.has(id)) state.simulatedFixed.delete(id);
-        else state.simulatedFixed.add(id);
-        renderStage();
-      },
-      onOpenFile: (file) => {
+  if (state.activeNav === "architecture") {
+    renderArchitectureView(
+      refs.stage,
+      state.report,
+      state.langMode,
+      (file, line) => {
         state.explorer.selectedFile = file;
-        state.explorer.highlightLine = null;
+        state.explorer.highlightLine = line || null;
         state.activeNav = "explorer";
         renderAll();
       },
-    });
+      () => { state.activeNav = "overview"; renderAll(); }
+    );
     return;
   }
 
-  if (state.activeNav === "findings") {
-    const filtered = getFilteredFindings();
-    if (!filtered.some((f) => f.id === state.selectedFindingId)) {
-      state.selectedFindingId = filtered[0]?.id || null;
-    }
-
-    renderFindingsWorkbench(refs.stage, filtered, state, {
-      onSearch: (val) => { state.searchQuery = val; renderStage(); },
-      onSetSeverity: (sev) => { state.severityFilter = sev; renderStage(); },
-      onSetCategory: (cat) => { state.categoryFilter = cat; renderStage(); },
-      onSetGroupBy: (grp) => { state.groupBy = grp; renderStage(); },
-      onSetDiffMode: (m) => { state.diffMode = m; renderStage(); },
-      onSelectFinding: (id) => { state.selectedFindingId = id; renderStage(); },
-      onOpenAi: () => openAiConfigModal(refs.aiModal),
-      onChangeTriage: (id, status) => {
-        saveTriageStatus(id, status);
-        state.triageMap = loadTriageMap();
-        if (status === "mitigated") state.simulatedFixed.add(id);
-        else state.simulatedFixed.delete(id);
-        showToast("Status atualizado.");
-        renderStage();
-      },
-      onOpenInExplorer: (file, line) => {
-        state.explorer.selectedFile = file;
-        state.explorer.highlightLine = line;
-        state.activeNav = "explorer";
-        renderAll();
-      },
-      onRequestAi: async (findingId) => {
-        try {
-          const res = await requestRemediationApi(state.report.scanId, findingId, loadAiConfig() || undefined);
-          state.remediationCache.set(findingId, res);
-          showToast(res.source === "ai" ? `Código corrigido via ${res.model}!` : "Patch Antes/Depois gerado!");
-        } catch (err) {
-          setAlert(err instanceof Error ? err.message : "Falha na geração do patch.");
-        }
-        renderStage();
-      },
-    });
+  if (state.activeNav === "dependencies") {
+    renderDependenciesView(
+      refs.stage,
+      state.report,
+      state.depFilter,
+      (flt) => { state.depFilter = flt; renderStage(); },
+      () => { state.activeNav = "overview"; renderAll(); }
+    );
     return;
   }
 
   if (state.activeNav === "explorer") {
     void renderCodeExplorerView(refs.stage, state.report, state.explorer, {
-      onFilterTree: (val) => { state.explorer.fileFilter = val; renderStage(); },
       onSelectFile: (file) => { state.explorer.selectedFile = file; state.explorer.highlightLine = null; renderStage(); },
       onJumpFinding: (findingId) => {
         state.selectedFindingId = findingId;
         state.severityFilter = "all";
         state.categoryFilter = "all";
-        state.activeNav = "findings";
+        state.activeNav = "overview";
         renderAll();
       },
     });
     return;
   }
 
-  if (state.activeNav === "architecture") {
-    renderArchitectureView(refs.stage, state.report, (file) => {
+  renderUnifiedWorkbench(refs.stage, state.report, state, {
+    onScrubTime: (idx) => { state.scrubberIdx = idx; },
+    onRollbackPatch: () => void executeRollback(state, setAlert, renderAll),
+    onNavigate: (nav) => { state.activeNav = nav; renderAll(); },
+    onExport: (fmt) => triggerReportDownload(state, fmt),
+    onInstallPreCommit: () => void executePreCommitInstall(state, setAlert),
+    onApplyDiskPatch: (id, diff) => executeDiskPatch(state, id, diff, setAlert, renderAll),
+    onToggleSimulate: (id) => {
+      if (state.simulatedFixed.has(id)) state.simulatedFixed.delete(id);
+      else state.simulatedFixed.add(id);
+      renderStage();
+    },
+    onRequestAi: async (findingId) => {
+      try {
+        const res = await requestRemediationApi(state.report.scanId, findingId, loadAiConfig() || undefined);
+        state.remediationCache.set(findingId, res);
+        showToast(res.aiFallbackReason ? `Aviso IA: ${res.aiFallbackReason}` : (res.source === "ai" ? `Patch via ${res.model}!` : "Patch pronto!"));
+      } catch (err) {
+        setAlert(err instanceof Error ? err.message : "Falha na geração do patch.");
+      }
+      renderStage();
+    },
+    onOpenInExplorer: (file, line) => {
       state.explorer.selectedFile = file;
+      state.explorer.highlightLine = line || null;
       state.activeNav = "explorer";
       renderAll();
-    });
-    return;
-  }
-
-  renderDependenciesView(refs.stage, state.report, state.depFilter, (flt) => { state.depFilter = flt; renderStage(); });
+    },
+  });
 }
 
 function renderAll() {
@@ -305,16 +251,6 @@ function renderAll() {
     onResetHome: resetToHome,
   });
   renderStage();
-}
-
-function setMode(mode, skipRender = false) {
-  state.mode = mode;
-  if (mode === "github") state.targetInput = "";
-  else if (mode === "demo") state.targetInput = "examples/vulnerable-target";
-  else if (mode === "self") state.targetInput = state.meta?.selfPath || ".";
-  else state.targetInput = state.meta?.cwd || "";
-
-  if (!skipRender && !state.report) renderStage();
 }
 
 async function triggerScan() {
@@ -331,12 +267,15 @@ async function triggerScan() {
     });
 
     state.report = report;
+    state.initialSessionScore = report.score.overall;
+    state.scrubberIdx = null;
     state.activeNav = "overview";
     state.selectedFindingId = report.findings[0]?.id || null;
     state.explorer.selectedFile = report.filesIndex[0]?.file || null;
     state.simulatedFixed.clear();
     state.remediationCache.clear();
     state.history = await fetchHistory();
+    connectSentinelStream(state, refs, renderAll);
     showToast(`Análise concluída: ${report.score.overall}/100 (${report.score.grade})`);
     renderAll();
   } catch (err) {
@@ -349,13 +288,13 @@ async function triggerScan() {
 
 function getPaletteHandlers() {
   return createPaletteActions(state, {
+    onToggleLang: () => applyLangMode(state.langMode === "simple" ? "engineer" : "simple"),
     onResetHome: resetToHome,
     onBrowseFolder: openFolderPicker,
-    onStartTour: () => void startInteractiveTour(),
-    onRunDemo: () => { setMode("demo", true); void triggerScan(); },
-    onRunSelf: () => { setMode("self", true); void triggerScan(); },
+    onRunDemo: () => { state.mode = "demo"; void triggerScan(); },
+    onRunSelf: () => { state.mode = "self"; void triggerScan(); },
     onLoadHistory: (scanId) => void loadHistorySession(scanId),
-    onOpenGlossary: openGlossary,
+    onOpenGlossary: () => { populateGlossaryModal(refs.glossaryList); refs.glossaryModal.classList.remove("hidden"); },
     onToggleTheme: () => applyTheme(state.theme === "dark" ? "light" : "dark"),
     onOpenAi: () => openAiConfigModal(refs.aiModal),
     onSelectNav: (id) => { state.activeNav = id; renderAll(); },
@@ -371,21 +310,25 @@ function openPalette() {
 }
 
 function bindGlobalListeners() {
+  refs.backIntroBtn?.addEventListener("click", resetToHome);
   document.getElementById("brand-home-trigger")?.addEventListener("click", resetToHome);
   document.getElementById("btn-new-scan")?.addEventListener("click", resetToHome);
   document.getElementById("btn-folder-close")?.addEventListener("click", () => refs.folderModal.classList.add("hidden"));
+  refs.langSimpleBtn?.addEventListener("click", () => applyLangMode("simple"));
+  refs.langEngBtn?.addEventListener("click", () => applyLangMode("engineer"));
 
-  document.querySelectorAll("[data-export]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (!state.report) return;
-      const fmt = btn.getAttribute("data-export") || "json";
-      window.location.href = `/api/export/${encodeURIComponent(state.report.scanId)}?format=${encodeURIComponent(fmt)}`;
-    });
+  refs.sentinelBtn?.addEventListener("click", () => {
+    state.sentinelEnabled = !state.sentinelEnabled;
+    connectSentinelStream(state, refs, renderAll);
+    showToast(state.sentinelEnabled ? "Sentinela em Tempo Real ativada!" : "Sentinela pausada.");
   });
 
-  document.getElementById("btn-header-tour")?.addEventListener("click", () => void startInteractiveTour());
   document.getElementById("btn-header-ai")?.addEventListener("click", () => openAiConfigModal(refs.aiModal));
-  document.getElementById("btn-open-glossary")?.addEventListener("click", openGlossary);
+  document.getElementById("btn-ai-ping")?.addEventListener("click", () => void handleAiPingClick());
+  document.getElementById("btn-open-glossary")?.addEventListener("click", () => {
+    populateGlossaryModal(refs.glossaryList);
+    refs.glossaryModal.classList.remove("hidden");
+  });
   document.getElementById("btn-glossary-close")?.addEventListener("click", () => refs.glossaryModal.classList.add("hidden"));
   document.getElementById("btn-theme-toggle")?.addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
   document.getElementById("btn-palette-trigger")?.addEventListener("click", openPalette);
@@ -394,7 +337,6 @@ function bindGlobalListeners() {
   refs.aiForm.addEventListener("submit", (ev) =>
     handleAiConfigSubmit(ev, refs.aiModal, refs.headerAiLabel, () => { if (!state.report) renderStage(); })
   );
-
   refs.paletteInput.addEventListener("input", () => {
     renderCommandPalette(refs.paletteList, refs.paletteInput.value, getPaletteHandlers(), () => refs.paletteModal.classList.add("hidden"));
   });
@@ -407,12 +349,31 @@ function bindGlobalListeners() {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); openPalette(); return; }
     if (ev.key === "Escape") {
       [refs.aiModal, refs.paletteModal, refs.glossaryModal, refs.folderModal].forEach((m) => m?.classList.add("hidden"));
+      return;
+    }
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "")) return;
+
+    if (ev.key.toLowerCase() === "m") {
+      ev.preventDefault();
+      applyLangMode(state.langMode === "simple" ? "engineer" : "simple");
+      showToast(state.langMode === "simple" ? "Modo: Linguagem Simples" : "Modo: Engenheiro");
+      return;
+    }
+    if (state.report && state.activeNav === "overview" && (ev.key === "j" || ev.key === "k")) {
+      const list = state.report.findings;
+      if (!list.length) return;
+      const curIdx = Math.max(0, list.findIndex((f) => f.id === state.selectedFindingId));
+      const nextIdx = ev.key === "j" ? Math.min(list.length - 1, curIdx + 1) : Math.max(0, curIdx - 1);
+      state.selectedFindingId = list[nextIdx].id;
+      renderStage();
     }
   });
 }
 
 async function bootstrap() {
   applyTheme(state.theme);
+  refs.langSimpleBtn?.classList.toggle("active", state.langMode === "simple");
+  refs.langEngBtn?.classList.toggle("active", state.langMode === "engineer");
   refreshAiHeaderBadge(refs.headerAiLabel);
   refs.brandLogoSlot.appendChild(createBrandWordmark(23));
   bindGlobalListeners();
@@ -421,6 +382,7 @@ async function bootstrap() {
     state.meta = await fetchServerMeta();
     state.history = await fetchHistory();
     document.getElementById("brand-version").textContent = `v${state.meta.version}`;
+    state.targetInput = state.meta.cwd || "";
     if (state.meta.ollamaModels?.length) {
       document.getElementById("ollama-hint").textContent = `Ollama local detectado: ${state.meta.ollamaModels.join(", ")}`;
     }
@@ -428,11 +390,11 @@ async function bootstrap() {
     // Continua em modo local
   }
 
-  setMode("local", true);
   renderAll();
   if (new URLSearchParams(window.location.search).get("demo") === "1") {
     history.replaceState({}, "", window.location.pathname);
-    void startInteractiveTour();
+    state.mode = "demo";
+    void triggerScan();
   }
 }
 

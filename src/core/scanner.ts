@@ -1,12 +1,16 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { analyzeArchitecture } from "../analyzers/architecture";
 import { analyzeDependencies } from "../analyzers/dependencies";
 import { analyzeDuplication } from "../analyzers/duplication";
 import { analyzeSast } from "../analyzers/sast";
 import { analyzeSecrets } from "../analyzers/secrets";
+import { analyzeSurfaceAndCycles } from "../analyzers/surface";
 import { Category, FileTreeEntry, Finding, ScanOptions, ScanReport, Severity } from "../types";
 import { collectProjectFiles, ScannedFile } from "../utils/fs-walk";
+import { enrichFindingsForV2 } from "./enricher";
+import { buildSecurityTimeline } from "./git-timeline";
 import { calculateScore } from "./scoring";
 
 const SEVERITY_ORDER: Record<Severity, number> = {
@@ -54,6 +58,11 @@ function buildFilesIndex(
 export async function runProjectScanWithSources(options: ScanOptions): Promise<DetailedScanExecution> {
   const startedAt = Date.now();
   const resolvedPath = path.resolve(options.targetPath);
+
+  if (!fs.existsSync(resolvedPath) || !fs.statSync(resolvedPath).isDirectory()) {
+    throw new Error(`Diretorio nao encontrado ou invalido: ${resolvedPath}`);
+  }
+
   const targetName = options.targetLabel || path.basename(resolvedPath) || "projeto";
 
   const files = collectProjectFiles(
@@ -62,26 +71,38 @@ export async function runProjectScanWithSources(options: ScanOptions): Promise<D
     options.includeTests ?? true
   );
 
+  if (files.length === 0) {
+    throw new Error("Nenhum arquivo de codigo auditavel foi encontrado neste diretorio.");
+  }
+
   const secretFindings = analyzeSecrets(files);
   const sastFindings = analyzeSast(files);
   const archResult = analyzeArchitecture(files);
   const dupResult = analyzeDuplication(files);
+  const surfaceResult = analyzeSurfaceAndCycles(files);
   const depResult = await analyzeDependencies(
     resolvedPath,
     files,
     options.checkDependenciesOnline ?? true
   );
 
-  const allFindings: Finding[] = [
+  const rawFindings: Finding[] = [
     ...secretFindings,
     ...sastFindings,
     ...archResult.findings,
+    ...surfaceResult.findings,
     ...dupResult.findings,
     ...depResult.findings,
   ].sort((a, b) => {
     const diff = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
     return diff !== 0 ? diff : a.file.localeCompare(b.file) || a.line - b.line;
   });
+
+  const allFindings = enrichFindingsForV2(
+    rawFindings,
+    surfaceResult.reverseImports,
+    surfaceResult.routesByFile
+  );
 
   const bySeverity: Record<Severity, number> = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
   const byCategory: Record<Category, number> = { secrets: 0, sast: 0, architecture: 0, duplication: 0, dependencies: 0 };
@@ -111,12 +132,15 @@ export async function runProjectScanWithSources(options: ScanOptions): Promise<D
     });
   }
 
+  const score = calculateScore(allFindings);
+  const timeline = buildSecurityTimeline(resolvedPath, score);
+
   const report: ScanReport = {
     scanId: crypto.randomUUID(),
     targetName,
     targetPath: resolvedPath,
     scannedAt: new Date().toISOString(),
-    score: calculateScore(allFindings),
+    score,
     summary: {
       totalFiles: files.length,
       totalLines,
@@ -131,6 +155,8 @@ export async function runProjectScanWithSources(options: ScanOptions): Promise<D
     duplicates: dupResult.duplicates,
     packages: depResult.packages,
     vulnerabilities: depResult.vulnerabilities,
+    surface: surfaceResult.surface,
+    timeline,
   };
 
   return { report, sourceMap };

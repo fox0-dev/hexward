@@ -31,7 +31,7 @@ function colorGrade(grade: string): string {
 export function printTerminalReport(report: ScanReport): void {
   const s = report.summary;
   console.log("");
-  console.log(`${ANSI.bold}hexward${ANSI.reset} v1.0.0 - Relatorio de Auditoria Estatica`);
+  console.log(`${ANSI.bold}hexward${ANSI.reset} v2.0.0 - Relatorio de Auditoria Estatica`);
   console.log(`${ANSI.dim}--------------------------------------------------------------------${ANSI.reset}`);
   console.log(`Alvo       : ${report.targetName} (${report.targetPath})`);
   console.log(`Escopo     : ${s.totalFiles} arquivos | ${s.totalLines} linhas | ${s.durationMs}ms`);

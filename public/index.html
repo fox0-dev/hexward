@@ -3,51 +3,60 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HEXWARD · Check-up de Segurança, IA &amp; Arquitetura</title>
+  <title>HEXWARD 2.0 · Engenharia AppSec, IA &amp; Auto-Cura em Tempo Real</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/workbench.css">
   <link rel="stylesheet" href="/css/overview.css">
   <link rel="stylesheet" href="/css/views.css">
   <link rel="stylesheet" href="/css/effects.css">
+  <link rel="stylesheet" href="/css/v2-welcome.css">
+  <link rel="stylesheet" href="/css/v2-unified.css">
 </head>
 <body>
   <div class="spotlight-shell">
     <header class="glass-topbar">
       <div class="topbar-left">
-        <button type="button" class="brand-home-btn" id="brand-home-trigger" title="Voltar à tela inicial Spotlight">
+        <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-back-intro" title="Voltar para a Tela de Apresentação Inicial">
+          <span>&lt;- Início</span>
+        </button>
+        <button type="button" class="brand-home-btn" id="brand-home-trigger" title="Ir para a Tela de Início">
           <span id="brand-logo-slot"></span>
         </button>
-        <span class="brand-ver" id="brand-version">v1.0.0</span>
+        <span class="brand-ver" id="brand-version">v2.0.0</span>
+        <button type="button" class="sentinel-pill hidden" id="btn-sentinel-toggle" title="Modo Sentinela Ao Vivo: monitora Ctrl+S no seu editor em tempo real">
+          <span class="sentinel-dot" id="sentinel-dot"></span>
+          <span id="sentinel-label">Sentinela Ao Vivo</span>
+        </button>
       </div>
 
       <div class="topbar-center hidden" id="active-project-bar">
         <span class="active-project-dot"></span>
         <span class="active-project-name" id="active-project-label">-</span>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-new-scan">Nova Análise</button>
-        <div class="topbar-divider"></div>
-        <div id="export-actions" class="export-pills">
-          <button type="button" class="chip-btn" data-export="sarif" title="Exportar SARIF 2.1.0 para GitHub Security">SARIF</button>
-          <button type="button" class="chip-btn" data-export="md" title="Baixar relatório em Markdown">Markdown</button>
-          <button type="button" class="chip-btn" data-export="json" title="Baixar JSON completo">JSON</button>
-        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-new-scan">Trocar Projeto</button>
       </div>
 
       <div class="topbar-right">
-        <button type="button" class="btn btn-ai btn-sm" id="btn-header-ai" title="Configurar IA (Ollama Local, ChatGPT ou Gemini)">
+        <div class="lang-segmented" role="group" aria-label="Escolha o nível de linguagem">
+          <button type="button" class="lang-seg-btn active" id="btn-lang-simple" title="Explicações claras sem jargões (Atalho: tecla M)">
+            Simples
+          </button>
+          <button type="button" class="lang-seg-btn" id="btn-lang-eng" title="Exibe AST Taint, CWE/OWASP, Blast Radius e CycloneDX (Atalho: tecla M)">
+            Engenheiro
+          </button>
+        </div>
+
+        <button type="button" class="btn btn-ai btn-sm" id="btn-header-ai" title="Configurar e testar IA (Ollama, OpenAI, Groq, OpenRouter ou Gemini)">
           <span class="ai-status-dot"></span>
           <span id="header-ai-label">IA &amp; Auto-Patch</span>
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-header-tour">
-          <span>Tour Guiado</span>
         </button>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-open-glossary">
           <span>Glossário</span>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-theme-toggle" title="Alternar entre modo escuro e claro">
-          <span>Tema</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-theme-toggle" title="Alternar entre tema escuro e claro">
+          <span id="theme-btn-label">Claro</span>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-palette-trigger" title="Busca rápida de comandos e arquivos">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-palette-trigger" title="Paleta rápida de comandos">
           <kbd>Ctrl+K</kbd>
         </button>
       </div>
@@ -64,7 +73,7 @@
       </div>
     </main>
 
-    <nav id="floating-dock" class="floating-dock hidden" aria-label="Navegação dos resultados"></nav>
+    <nav id="floating-dock" class="floating-dock hidden" aria-label="Navegação complementar"></nav>
   </div>
 
   <div id="tour-dock" class="tour-dock hidden" role="region" aria-label="Tour interativo"></div>
@@ -87,7 +96,7 @@
         type="search"
         id="palette-input"
         class="palette-input"
-        placeholder="Digite um comando, espaço ou nome de arquivo..."
+        placeholder="Digite um comando, lente ou nome de arquivo..."
         autocomplete="off"
       >
       <div id="palette-list" class="palette-list"></div>
@@ -110,7 +119,7 @@
     <div class="modal-dialog">
       <div class="pane-toolbar">
         <div class="tag-row">
-          <strong id="ai-dialog-title">Central de IA &amp; Auto-Correção de Código</strong>
+          <strong id="ai-dialog-title">Central de IA &amp; Auto-Cura Verificada</strong>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-ai-close">Fechar</button>
         </div>
       </div>
@@ -118,28 +127,29 @@
         <label class="form-field">
           <span>Motor de Correção</span>
           <select id="ai-provider" class="select-ctrl">
-            <option value="none">Patches Instantâneos Offline (Sem chave de API)</option>
+            <option value="none">Motor Determinístico Offline (Instantâneo, sem chave)</option>
             <option value="ollama">Ollama Local Gratuito (127.0.0.1:11434)</option>
-            <option value="openai">OpenAI / ChatGPT (API compatível)</option>
+            <option value="openai">OpenAI / Groq / OpenRouter / LM Studio (API compatível)</option>
             <option value="gemini">Google Gemini</option>
           </select>
         </label>
         <label class="form-field">
           <span>Modelo da IA</span>
-          <input type="text" id="ai-model" class="input-ctrl" placeholder="Ex.: qwen2.5-coder:7b, llama3, gpt-4o-mini ou gemini-2.5-flash">
+          <input type="text" id="ai-model" class="input-ctrl" placeholder="Ex.: qwen2.5-coder:7b, gpt-4o-mini, llama-3.3-70b ou gemini-2.5-flash">
           <small id="ollama-hint" class="mono text-ok"></small>
         </label>
         <label class="form-field">
-          <span>Endpoint Customizado (opcional)</span>
-          <input type="text" id="ai-baseurl" class="input-ctrl" placeholder="Deixe em branco para usar o padrão oficial">
+          <span>Endpoint Customizado (opcional — suporta /openai/v1 e /api/v1)</span>
+          <input type="text" id="ai-baseurl" class="input-ctrl" placeholder="Ex.: https://api.groq.com/openai/v1 ou deixe em branco">
         </label>
         <label class="form-field">
-          <span>Chave de API (guardada só na memória desta aba, nunca salva em disco)</span>
-          <input type="password" id="ai-apikey" class="input-ctrl" placeholder="Opcional para Ollama local" autocomplete="off">
+          <span>Chave de API (mantida apenas na memória desta aba)</span>
+          <input type="password" id="ai-apikey" class="input-ctrl" placeholder="Opcional para Ollama / LM Studio local" autocomplete="off">
         </label>
+        <div id="ai-ping-status" class="mono text-muted"></div>
         <div class="tag-row">
-          <span></span>
-          <button type="submit" class="btn btn-ai">Ativar Motor de IA</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-ai-ping">Testar Conexão (Ping Ao Vivo)</button>
+          <button type="submit" class="btn btn-ai">Salvar Motor de IA</button>
         </div>
       </form>
     </div>
