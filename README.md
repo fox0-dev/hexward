@@ -21,7 +21,7 @@
 
 <p>
   <a href="#por-que-o-hexward-existe">Propósito</a> ·
-  <a href="#experimente-em-30-segundos">Teste em 30s</a> ·
+  <a href="#como-instalar-e-usar">Como Instalar</a> ·
   <a href="#workbench-web-autoinformativo">Workbench Interativo</a> ·
   <a href="#uso-via-cli-e-github-actions">CLI &amp; CI/CD</a> ·
   <a href="#engenharia-do-motor-e-fórmulas">Engenharia &amp; Matemática</a> ·
@@ -50,23 +50,28 @@ O **HEXWARD 2.0** unifica **segurança de aplicações (AppSec)**, **rastreament
 
 ---
 
-## Experimente em 30 Segundos
+## Como Instalar e Usar
 
-Requisitos: **Node.js `18.18+`** (`20 LTS` ou `22 LTS` recomendados) e **Git** (opcional, usado apenas ao escanear URLs remotas do GitHub).
+### 1. Pré-requisitos (caso ainda não tenha no computador)
+- **Node.js `18.18+`** (`20 LTS` ou `22 LTS` recomendados):
+  - **Mais fácil:** baixe e instale pelo site oficial [nodejs.org](https://nodejs.org/) (clique no botão **LTS** e avance até concluir).
+  - *Ou via terminal Windows (`winget`):* `winget install OpenJS.NodeJS.LTS`
+- **Git** *(opcional — necessário apenas se quiser clonar pelo terminal ou analisar links do GitHub)*:
+  - Baixe em [git-scm.com](https://git-scm.com/downloads) ou rode no Windows: `winget install Git.Git`
+
+### 2. Baixar e Abrir o HexWard (3 comandos)
+Abra o terminal (**PowerShell**, **CMD** ou **Terminal**) e rode:
 
 ```bash
 git clone https://github.com/fox0-dev/hexward.git
 cd hexward
 npm install
-
-# Opcao A: Apresentacao interativa rapida direto no terminal (Sandbox + Diff + Auto-Auditoria)
-npm run demo
-
-# Opcao B: Abrir o Workbench Web interativo em http://127.0.0.1:4040
 npm start
 ```
 
-> **Nenhuma chave de API ou conta externa é necessária.** Ao abrir o navegador em `http://127.0.0.1:4040`, clique em **"Iniciar Demonstração Guiada (5 passos)"** para um passeio interativo automático por todos os recursos.
+> **Sem Git instalado?** Clique no botão verde **`<> Code` -> `Download ZIP`** no topo desta página, extraia a pasta, abra o terminal dentro dela e rode apenas `npm install` e depois `npm start`.
+
+Assim que rodar `npm start`, **o site abre sozinho no seu navegador** (`http://127.0.0.1:4040`) — sem precisar criar conta nem configurar chave de API. Se quiser ver uma demonstração rápida direto com projeto de teste, basta clicar em **Projeto Demo** na tela inicial (ou rodar `npm run demo`).
 
 ---
 
