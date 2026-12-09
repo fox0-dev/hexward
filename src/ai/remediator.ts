@@ -170,12 +170,36 @@ async function callGemini(config: AiProviderConfig, prompt: string): Promise<Rem
   return { ...parsed, source: "ai", model };
 }
 
+function humanizeAiError(provider: string, err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (/chave de API|ausente/i.test(raw)) return raw;
+  if (/401|403/.test(raw) || (provider === "gemini" && /400/.test(raw))) {
+    return "Sua chave de API foi recusada (inválida ou expirada). Revise a chave em Configurar IA.";
+  }
+  if (/429/.test(raw)) {
+    return "Limite de uso ou saldo da sua conta de IA esgotado (HTTP 429).";
+  }
+  if (/404/.test(raw)) {
+    return "Modelo não encontrado no provedor. Confira o nome do modelo digitado em Configurar IA.";
+  }
+  if (/abort|timeout/i.test(raw)) {
+    return "A IA configurada não respondeu dentro do tempo limite.";
+  }
+  if (provider === "ollama" && /fetch failed|ECONNREFUSED/i.test(raw)) {
+    return "Ollama local não está respondendo em 127.0.0.1:11434. Abra o Ollama ou adicione uma chave de API.";
+  }
+  return `A IA configurada não funcionou (${raw}).`;
+}
+
 export async function generateRemediation(
   finding: Finding,
   aiConfig?: AiProviderConfig
 ): Promise<RemediationSuggestion> {
   if (!aiConfig) {
-    return buildDeterministicRemediation(finding);
+    return buildDeterministicRemediation(
+      finding,
+      "Você ainda não adicionou sua IA (Ollama, OpenAI/Groq ou Gemini). Sem configurar, a geração por IA não funciona — exibindo apenas a sugestão estática padrão."
+    );
   }
 
   const prompt = buildPrompt(finding);
@@ -184,11 +208,10 @@ export async function generateRemediation(
     if (aiConfig.provider === "openai") return await callOpenAiCompatible(aiConfig, prompt);
     if (aiConfig.provider === "gemini") return await callGemini(aiConfig, prompt);
   } catch (err) {
-    const reason = err instanceof Error ? err.message : "Provedor de IA indisponivel no momento.";
-    return buildDeterministicRemediation(finding, reason);
+    return buildDeterministicRemediation(finding, humanizeAiError(aiConfig.provider, err));
   }
 
-  return buildDeterministicRemediation(finding);
+  return buildDeterministicRemediation(finding, "Provedor de IA não reconhecido.");
 }
 
 export async function pingAiProvider(config?: AiProviderConfig): Promise<{
@@ -198,7 +221,11 @@ export async function pingAiProvider(config?: AiProviderConfig): Promise<{
 }> {
   const t0 = Date.now();
   if (!config) {
-    return { ok: true, latencyMs: 1, message: "Motor deterministico offline pronto (0ms, sem necessidade de chave)." };
+    return {
+      ok: false,
+      latencyMs: 1,
+      message: "Nenhuma IA adicionada ainda. Escolha Ollama, OpenAI ou Gemini acima para ativar a geração por IA.",
+    };
   }
 
   try {
@@ -208,21 +235,34 @@ export async function pingAiProvider(config?: AiProviderConfig): Promise<{
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { models?: Array<{ name?: string }> };
       const count = (data.models || []).length;
-      return { ok: true, latencyMs: Date.now() - t0, message: `Ollama conectado (${count} modelo(s) disponiveis).` };
+      if (count === 0) {
+        return {
+          ok: false,
+          latencyMs: Date.now() - t0,
+          message: "Ollama está aberto, mas nenhum modelo foi baixado (rode 'ollama pull qwen2.5-coder:7b').",
+        };
+      }
+      return { ok: true, latencyMs: Date.now() - t0, message: `Ollama conectado (${count} modelo(s) prontos).` };
     }
 
     if (config.provider === "openai") {
       const base = normalizeProviderBaseUrl(config.baseUrl, "https://api.openai.com");
+      const isLocal = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/i.test(base);
+      if (!config.apiKey && !isLocal) {
+        throw new Error("Você não adicionou sua Chave de API. Sem ela, este provedor de IA não vai funcionar.");
+      }
       const v1 = base.endsWith("/v1") ? base : `${base}/v1`;
       const headers: Record<string, string> = {};
       if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
       const res = await fetchWithTimeout(`${v1}/models`, { method: "GET", headers }, 4500);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return { ok: true, latencyMs: Date.now() - t0, message: `Endpoint OpenAI/compativel respondeu com sucesso.` };
+      return { ok: true, latencyMs: Date.now() - t0, message: "Conexão e chave de API validadas com sucesso." };
     }
 
     if (config.provider === "gemini") {
-      if (!config.apiKey) throw new Error("Chave Gemini ausente.");
+      if (!config.apiKey) {
+        throw new Error("Você não adicionou sua Chave de API do Google Gemini. Sem ela, a IA não vai funcionar.");
+      }
       const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(config.apiKey)}`;
       const res = await fetchWithTimeout(url, { method: "GET" }, 4500);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -234,7 +274,7 @@ export async function pingAiProvider(config?: AiProviderConfig): Promise<{
     return {
       ok: false,
       latencyMs: Date.now() - t0,
-      message: `Falha na conexao: ${err instanceof Error ? err.message : "erro de rede"}`,
+      message: humanizeAiError(config.provider, err),
     };
   }
 }

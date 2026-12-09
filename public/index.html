@@ -12,14 +12,12 @@
   <link rel="stylesheet" href="/css/effects.css">
   <link rel="stylesheet" href="/css/v2-welcome.css">
   <link rel="stylesheet" href="/css/v2-unified.css">
+  <link rel="stylesheet" href="/css/themes.css">
 </head>
 <body>
   <div class="spotlight-shell">
     <header class="glass-topbar">
       <div class="topbar-left">
-        <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-back-intro" title="Voltar para a Tela de Apresentação Inicial">
-          <span>&lt;- Início</span>
-        </button>
         <button type="button" class="brand-home-btn" id="brand-home-trigger" title="Ir para a Tela de Início">
           <span id="brand-logo-slot"></span>
         </button>
@@ -47,14 +45,15 @@
         </div>
 
         <button type="button" class="btn btn-ai btn-sm" id="btn-header-ai" title="Configurar e testar IA (Ollama, OpenAI, Groq, OpenRouter ou Gemini)">
-          <span class="ai-status-dot"></span>
-          <span id="header-ai-label">IA &amp; Auto-Patch</span>
+          <span class="ai-status-dot unconfigured"></span>
+          <span id="header-ai-label">Configurar IA</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-theme-toggle" title="Escolher tema visual do HexWard">
+          <span class="theme-dot-mini theme-orb t-dark" id="header-theme-orb"></span>
+          <span id="theme-btn-label">Temas</span>
         </button>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-open-glossary">
           <span>Glossário</span>
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-theme-toggle" title="Alternar entre tema escuro e claro">
-          <span id="theme-btn-label">Claro</span>
         </button>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-palette-trigger" title="Paleta rápida de comandos">
           <kbd>Ctrl+K</kbd>
@@ -96,7 +95,7 @@
         type="search"
         id="palette-input"
         class="palette-input"
-        placeholder="Digite um comando, lente ou nome de arquivo..."
+        placeholder="Digite um comando, tema ou nome de arquivo..."
         autocomplete="off"
       >
       <div id="palette-list" class="palette-list"></div>
@@ -115,6 +114,18 @@
     </div>
   </div>
 
+  <div id="theme-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="theme-dialog-title">
+    <div class="modal-dialog">
+      <div class="pane-toolbar">
+        <div class="tag-row">
+          <strong id="theme-dialog-title">Estúdio de Temas &amp; Atmosfera</strong>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-theme-close">Fechar</button>
+        </div>
+      </div>
+      <div id="theme-studio-grid" class="theme-studio-grid"></div>
+    </div>
+  </div>
+
   <div id="ai-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ai-dialog-title">
     <div class="modal-dialog">
       <div class="pane-toolbar">
@@ -124,32 +135,51 @@
         </div>
       </div>
       <form id="ai-form" class="form-stack">
-        <label class="form-field">
-          <span>Motor de Correção</span>
-          <select id="ai-provider" class="select-ctrl">
-            <option value="none">Motor Determinístico Offline (Instantâneo, sem chave)</option>
-            <option value="ollama">Ollama Local Gratuito (127.0.0.1:11434)</option>
-            <option value="openai">OpenAI / Groq / OpenRouter / LM Studio (API compatível)</option>
-            <option value="gemini">Google Gemini</option>
+        <div class="form-field">
+          <span>Escolha o Motor de Correção</span>
+          <div class="ai-provider-pills" id="ai-provider-pills">
+            <button type="button" class="ai-prov-card active" data-prov="none">Offline</button>
+            <button type="button" class="ai-prov-card" data-prov="ollama">Ollama Local</button>
+            <button type="button" class="ai-prov-card" data-prov="openai">OpenAI / Groq</button>
+            <button type="button" class="ai-prov-card" data-prov="gemini">Gemini</button>
+          </div>
+          <select id="ai-provider" class="select-ctrl hidden">
+            <option value="none">Offline</option>
+            <option value="ollama">Ollama</option>
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Gemini</option>
           </select>
-        </label>
-        <label class="form-field">
+        </div>
+
+        <div id="ai-presets-wrap" class="ai-presets-bar hidden">
+          <span class="mono text-muted">Atalhos:</span>
+          <button type="button" class="chip-btn" data-preset="openai">OpenAI</button>
+          <button type="button" class="chip-btn" data-preset="groq">Groq</button>
+          <button type="button" class="chip-btn" data-preset="openrouter">OpenRouter</button>
+          <button type="button" class="chip-btn" data-preset="lmstudio">LM Studio</button>
+        </div>
+
+        <label class="form-field hidden" id="field-ai-model">
           <span>Modelo da IA</span>
-          <input type="text" id="ai-model" class="input-ctrl" placeholder="Ex.: qwen2.5-coder:7b, gpt-4o-mini, llama-3.3-70b ou gemini-2.5-flash">
+          <input type="text" id="ai-model" class="input-ctrl" placeholder="Ex.: qwen2.5-coder:7b">
           <small id="ollama-hint" class="mono text-ok"></small>
         </label>
-        <label class="form-field">
-          <span>Endpoint Customizado (opcional — suporta /openai/v1 e /api/v1)</span>
-          <input type="text" id="ai-baseurl" class="input-ctrl" placeholder="Ex.: https://api.groq.com/openai/v1 ou deixe em branco">
+
+        <label class="form-field hidden" id="field-ai-baseurl">
+          <span>Endpoint da API (opcional)</span>
+          <input type="text" id="ai-baseurl" class="input-ctrl" placeholder="Deixe em branco para usar o endereço oficial">
         </label>
-        <label class="form-field">
+
+        <label class="form-field hidden" id="field-ai-apikey">
           <span>Chave de API (mantida apenas na memória desta aba)</span>
-          <input type="password" id="ai-apikey" class="input-ctrl" placeholder="Opcional para Ollama / LM Studio local" autocomplete="off">
+          <input type="password" id="ai-apikey" class="input-ctrl" placeholder="Cole sua chave sk-... ou AIza..." autocomplete="off">
         </label>
-        <div id="ai-ping-status" class="mono text-muted"></div>
+
+        <div id="ai-ping-status" class="ai-modal-alert warn"></div>
+
         <div class="tag-row">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-ai-ping">Testar Conexão (Ping Ao Vivo)</button>
-          <button type="submit" class="btn btn-ai">Salvar Motor de IA</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-ai-ping">Testar Conexão</button>
+          <button type="submit" class="btn btn-primary">Salvar Configuração</button>
         </div>
       </form>
     </div>

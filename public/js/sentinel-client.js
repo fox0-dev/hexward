@@ -88,7 +88,7 @@ export async function executeDiskPatch(state, findingId, customDiff, setAlert, o
     const res = await applyVerifiedPatchApi(state.report.scanId, findingId, customDiff, state.offline);
     state.report = { ...res.report, rollbackCount: res.rollbackCount };
     state.scrubberIdx = null;
-    state.selectedFindingId = state.report.findings[0]?.id || null;
+    state.selectedFindingId = null;
     state.history = await fetchHistory();
     showToast(`Cura validada no compilador TS e aplicada! Nota: ${state.report.score.overall}/100 (${state.report.score.grade})`);
     onUpdated();
@@ -104,7 +104,7 @@ export async function executeRollback(state, setAlert, onUpdated) {
     const res = await rollbackPatchApi(state.report.scanId, state.offline);
     state.report = { ...res.report, rollbackCount: res.rollbackCount };
     state.scrubberIdx = null;
-    state.selectedFindingId = state.report.findings[0]?.id || null;
+    state.selectedFindingId = null;
     showToast(`Rollback concluído (${res.rollback.restoredFile} restaurado).`);
     onUpdated();
   } catch (err) {

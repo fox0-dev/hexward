@@ -59,27 +59,27 @@ function buildWizFlowSection(finding, isSimple) {
 
     const cur = steps[activeIdx];
     lensBox.appendChild(
-      el("strong", {}, isSimple ? `${cur.simpleLabel} (linha ${cur.line})` : `${cur.label} · linha ${cur.line}`)
+      el("span", { className: "badge-sev badge-info" }, isSimple ? `${cur.simpleLabel} · L${cur.line}` : `${cur.label} · L${cur.line}`)
     );
     lensBox.appendChild(el("span", { className: "text-muted" }, isSimple ? cur.simpleDetail : cur.detail));
   }
 
   paintWiz();
-  return el("div", { className: "wiz-flow-grid" }, cardsBox, lensBox);
+  return el("div", { className: "wiz-flow-stack" }, cardsBox, lensBox);
 }
 
 function formatBlastLabel(blast, isSimple) {
   if (!blast || (blast.affectedRoutes <= 0 && blast.dependentFiles <= 0)) return null;
   if (isSimple) {
-    return `Protege ${blast.affectedRoutes || 1} página(s) e ${blast.dependentFiles + 1} arquivo(s)`;
+    return `Protege ${blast.affectedRoutes || 1} rota(s) e ${blast.dependentFiles + 1} arquivo(s)`;
   }
   return `Blast Radius: ${blast.affectedRoutes} rota(s) · ${blast.dependentFiles} dep(s)`;
 }
 
 function buildCurtainCompareBox(finding, isSimple, isSimulated, beforeText, afterText) {
   const initialStep = isSimulated ? 95 : 55;
-  const afterTag = isSimple ? "DEPOIS · Código Corrigido e Protegido" : "DEPOIS · Patch Seguro (Validação Sintática TS)";
-  const beforeTag = isSimple ? "ANTES · Trecho com Problema" : `ANTES · ${finding.ruleId} (${finding.file}:${finding.line})`;
+  const afterTag = isSimple ? "Depois · Código Corrigido" : "Depois · Patch Validado (TS AST)";
+  const beforeTag = isSimple ? "Antes · Trecho Atual" : `Antes · ${finding.ruleId} (${finding.file}:${finding.line})`;
 
   const afterLayer = el(
     "div",
@@ -115,9 +115,9 @@ function buildCurtainCompareBox(finding, isSimple, isSimulated, beforeText, afte
     el(
       "div",
       { className: "curtain-slider-row" },
-      el("span", { className: "text-critical" }, isSimple ? "Antes (Problema)" : "Código Vulnerável"),
+      el("span", { className: "curtain-end-pill badge-critical" }, "Antes"),
       slider,
-      el("span", { className: "text-ok" }, isSimple ? "Depois (Arraste a Cortina)" : "Curado + TS Validado")
+      el("span", { className: "curtain-end-pill badge-ok" }, isSimple ? "Depois (Arraste)" : "Curado (Arraste)")
     )
   );
 }
@@ -134,12 +134,12 @@ function buildPeekActionsBar(finding, opts, callbacks) {
           onClick: async (ev) => {
             ev.stopPropagation();
             ev.currentTarget.disabled = true;
-            ev.currentTarget.textContent = isSimple ? "Validando e salvando..." : "Validando AST TS...";
+            ev.currentTarget.textContent = isSimple ? "Salvando..." : "Validando AST...";
             await callbacks.onApplyDiskPatch(finding.id, diffText);
           },
         },
         icon("shield", 13),
-        isSimple ? "Aplicar Correção no Arquivo (Com Desfazer)" : "Aplicar no Disco & Revalidar AST"
+        isSimple ? "Aplicar Correção" : "Aplicar & Validar AST"
       )
     : el(
         "button",
@@ -151,12 +151,12 @@ function buildPeekActionsBar(finding, opts, callbacks) {
             callbacks.onToggleSimulate(finding.id);
           },
         },
-        isSimulated ? "Remover da Simulação" : "Simular Correção na Nota"
+        isSimulated ? "Remover Simulação" : "Simular na Nota"
       );
 
   const aiLabel = cachedRem?.source === "ai"
     ? `Regerar (${cachedRem.model})`
-    : (isSimple ? "Pedir Explicação & Patch à IA" : "Gerar Patch via LLM");
+    : (isSimple ? "Gerar com IA" : "Patch via LLM");
 
   const askAiBtn = el(
     "button",
@@ -184,13 +184,13 @@ function buildPeekActionsBar(finding, opts, callbacks) {
           "button",
           {
             type: "button",
-            className: "chip-btn",
+            className: `chip-btn${isSimulated ? " active" : ""}`,
             onClick: (ev) => {
               ev.stopPropagation();
               callbacks.onToggleSimulate(finding.id);
             },
           },
-          isSimulated ? "Simulado ✓" : "Só Simular na Nota"
+          isSimulated ? "Simulado" : "Simular Nota"
         )
       : null,
     el(
@@ -216,7 +216,7 @@ function buildPeekActionsBar(finding, opts, callbacks) {
           callbacks.onOpenInExplorer(finding.file, finding.line);
         },
       },
-      isSimple ? "Ver Arquivo Inteiro" : `Abrir ${finding.file}:${finding.line}`
+      isSimple ? "Abrir Arquivo" : `${finding.file}:${finding.line}`
     )
   );
 }
@@ -226,6 +226,30 @@ function resolveFindingExplanation(finding, cachedRem, isSimple) {
     return isSimple ? cachedRem.simpleExplanation || cachedRem.explanation : cachedRem.explanation;
   }
   return isSimple ? finding.simpleDescription || finding.description : finding.description;
+}
+
+function buildAiStatusWarningBanner(finding, uiState, callbacks) {
+  const explicitWarn = uiState.aiWarnings?.get(finding.id);
+  if (!explicitWarn) return null;
+
+  const hasCfg = Boolean(uiState.hasAiConfigured);
+  return el(
+    "div",
+    { className: `ai-warning-banner${explicitWarn.isError ? " is-error" : ""}` },
+    el("span", { className: "ai-warning-text" }, explicitWarn.message),
+    el(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-secondary btn-sm",
+        onClick: (ev) => {
+          ev.stopPropagation();
+          callbacks.onOpenAiConfig();
+        },
+      },
+      hasCfg ? "Revisar Minha IA" : "Configurar IA"
+    )
+  );
 }
 
 export function createExpandedPeekCard(finding, uiState, callbacks) {
@@ -238,6 +262,7 @@ export function createExpandedPeekCard(finding, uiState, callbacks) {
   const { beforeText, afterText } = splitBeforeAfterLines(diffText, finding.snippet);
   const blastLabel = formatBlastLabel(finding.blastRadius, isSimple);
   const explanationText = resolveFindingExplanation(finding, cachedRem, isSimple);
+  const aiWarnBanner = buildAiStatusWarningBanner(finding, uiState, callbacks);
 
   return el(
     "article",
@@ -258,7 +283,7 @@ export function createExpandedPeekCard(finding, uiState, callbacks) {
         "button",
         {
           type: "button",
-          className: "btn btn-ghost btn-sm",
+          className: "chip-btn",
           onClick: (ev) => {
             ev.stopPropagation();
             callbacks.onCollapse();
@@ -269,6 +294,7 @@ export function createExpandedPeekCard(finding, uiState, callbacks) {
     ),
     el("div", { className: "inspector-title" }, isSimple ? finding.simpleTitle || finding.title : finding.title),
     el("p", { className: "text-muted" }, explanationText),
+    aiWarnBanner,
     buildWizFlowSection(finding, isSimple),
     buildCurtainCompareBox(finding, isSimple, isSimulated, beforeText, afterText),
     buildPeekActionsBar(finding, { isSimple, isLocalTarget, isSimulated, cachedRem, diffText, afterText }, callbacks)

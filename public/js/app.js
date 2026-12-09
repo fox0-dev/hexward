@@ -5,8 +5,8 @@ import {
 } from "./api.js";
 import { clearNode, showToast } from "./dom.js";
 import {
-  handleAiConfigSubmit, handleAiPingClick, openAiConfigModal,
-  openFolderPickerModal, refreshAiHeaderBadge,
+  bindAiModalInteractiveControls, handleAiConfigSubmit, handleAiPingClick,
+  openAiConfigModal, openFolderPickerModal, refreshAiHeaderBadge, renderThemeStudioModal,
 } from "./folder-modal.js";
 import { populateGlossaryModal, startScanTelemetry } from "./onboarding.js";
 import { createPaletteActions, renderCommandPalette, renderFloatingDock } from "./palette.js";
@@ -23,7 +23,6 @@ import { createBrandWordmark } from "./wordmark.js";
 const state = {
   theme: loadTheme(),
   langMode: loadLangMode(),
-  introPillar: 0,
   mode: "local",
   targetInput: "",
   offline: false,
@@ -42,17 +41,17 @@ const state = {
   selectedFindingId: null,
   simulatedFixed: new Set(),
   remediationCache: new Map(),
+  aiWarnings: new Map(),
+  hasAiConfigured: Boolean(loadAiConfig()),
   explorer: { selectedFile: null, fileFilter: "", highlightLine: null },
 };
 
 const refs = {
   brandLogoSlot: document.getElementById("brand-logo-slot"),
-  backIntroBtn: document.getElementById("btn-back-intro"),
   sentinelBtn: document.getElementById("btn-sentinel-toggle"),
   sentinelLabel: document.getElementById("sentinel-label"),
   langSimpleBtn: document.getElementById("btn-lang-simple"),
   langEngBtn: document.getElementById("btn-lang-eng"),
-  themeBtnLabel: document.getElementById("theme-btn-label"),
   activeProjectBar: document.getElementById("active-project-bar"),
   activeProjectLabel: document.getElementById("active-project-label"),
   headerAiLabel: document.getElementById("header-ai-label"),
@@ -66,6 +65,9 @@ const refs = {
   folderBody: document.getElementById("folder-picker-body"),
   glossaryModal: document.getElementById("glossary-modal"),
   glossaryList: document.getElementById("glossary-list"),
+  themeModal: document.getElementById("theme-modal"),
+  themeGrid: document.getElementById("theme-studio-grid"),
+  headerThemeOrb: document.getElementById("header-theme-orb"),
   aiModal: document.getElementById("ai-modal"),
   aiForm: document.getElementById("ai-form"),
   paletteModal: document.getElementById("palette-modal"),
@@ -77,7 +79,16 @@ function applyTheme(theme) {
   state.theme = theme;
   document.documentElement.setAttribute("data-theme", theme);
   saveTheme(theme);
-  if (refs.themeBtnLabel) refs.themeBtnLabel.textContent = theme === "dark" ? "Claro" : "Escuro";
+  if (refs.headerThemeOrb) {
+    refs.headerThemeOrb.className = `theme-dot-mini theme-orb t-${theme}`;
+  }
+}
+
+function openThemeStudio() {
+  renderThemeStudioModal(refs.themeModal, refs.themeGrid, state.theme, (chosen) => {
+    applyTheme(chosen);
+    if (!state.report) renderStage();
+  });
 }
 
 function applyLangMode(nextMode) {
@@ -122,7 +133,7 @@ async function loadHistorySession(scanId) {
     state.report = await fetchCachedReport(scanId);
     state.initialSessionScore = state.report.score.overall;
     state.scrubberIdx = null;
-    state.selectedFindingId = state.report.findings[0]?.id || null;
+    state.selectedFindingId = null;
     state.explorer.selectedFile = state.report.filesIndex[0]?.file || null;
     state.activeNav = "overview";
     connectSentinelStream(state, refs, renderAll);
@@ -150,8 +161,8 @@ function renderStage() {
     renderWelcomePresentation(
       refs.stage,
       {
+        theme: state.theme,
         langMode: state.langMode,
-        introPillar: state.introPillar,
         mode: state.mode,
         currentInput: state.targetInput,
         history: state.history,
@@ -160,7 +171,7 @@ function renderStage() {
       },
       {
         onSetLangMode: applyLangMode,
-        onRememberPillar: (idx) => { state.introPillar = idx; },
+        onSelectTheme: (t) => { applyTheme(t); renderStage(); },
         onSyncInput: (val) => { state.targetInput = val; },
         onBrowseFolder: openFolderPicker,
         onRunDemo: () => { state.mode = "demo"; void triggerScan(); },
@@ -202,6 +213,7 @@ function renderStage() {
 
   if (state.activeNav === "explorer") {
     void renderCodeExplorerView(refs.stage, state.report, state.explorer, {
+      onBackUnified: () => { state.activeNav = "overview"; renderAll(); },
       onSelectFile: (file) => { state.explorer.selectedFile = file; state.explorer.highlightLine = null; renderStage(); },
       onJumpFinding: (findingId) => {
         state.selectedFindingId = findingId;
@@ -214,6 +226,7 @@ function renderStage() {
     return;
   }
 
+  state.hasAiConfigured = Boolean(loadAiConfig());
   renderUnifiedWorkbench(refs.stage, state.report, state, {
     onScrubTime: (idx) => { state.scrubberIdx = idx; },
     onRollbackPatch: () => void executeRollback(state, setAlert, renderAll),
@@ -221,18 +234,44 @@ function renderStage() {
     onExport: (fmt) => triggerReportDownload(state, fmt),
     onInstallPreCommit: () => void executePreCommitInstall(state, setAlert),
     onApplyDiskPatch: (id, diff) => executeDiskPatch(state, id, diff, setAlert, renderAll),
+    onOpenAiConfig: () => openAiConfigModal(refs.aiModal),
     onToggleSimulate: (id) => {
       if (state.simulatedFixed.has(id)) state.simulatedFixed.delete(id);
       else state.simulatedFixed.add(id);
       renderStage();
     },
     onRequestAi: async (findingId) => {
+      const cfg = loadAiConfig();
+      if (!cfg) {
+        state.aiWarnings.set(findingId, {
+          isError: true,
+          message:
+            "Você ainda não adicionou sua IA. Clique em 'Adicionar Minha IA' ao lado para configurar sua chave (ChatGPT, Gemini, Groq) ou ativar o Ollama local — sem isso a geração por IA não funciona.",
+        });
+        showToast("Adicione sua IA primeiro em 'Configurar IA' para gerar patches com IA.");
+        renderStage();
+        return;
+      }
+
       try {
-        const res = await requestRemediationApi(state.report.scanId, findingId, loadAiConfig() || undefined);
+        const res = await requestRemediationApi(state.report.scanId, findingId, cfg);
         state.remediationCache.set(findingId, res);
-        showToast(res.aiFallbackReason ? `Aviso IA: ${res.aiFallbackReason}` : (res.source === "ai" ? `Patch via ${res.model}!` : "Patch pronto!"));
+        if (res.aiFallbackReason || res.source !== "ai") {
+          refreshAiHeaderBadge(refs.headerAiLabel, "error");
+          state.aiWarnings.set(findingId, {
+            isError: true,
+            message: `Sua IA (${cfg.provider.toUpperCase()}) não funcionou: ${res.aiFallbackReason || "falha de resposta."} Exibindo apenas a correção estática padrão.`,
+          });
+          showToast("Sua IA não respondeu — verifique o aviso no card.");
+        } else {
+          refreshAiHeaderBadge(refs.headerAiLabel, "ok");
+          state.aiWarnings.delete(findingId);
+          showToast(`Patch gerado com sucesso via ${res.model}!`);
+        }
       } catch (err) {
-        setAlert(err instanceof Error ? err.message : "Falha na geração do patch.");
+        refreshAiHeaderBadge(refs.headerAiLabel, "error");
+        const msg = err instanceof Error ? err.message : "Falha na comunicação com a IA.";
+        state.aiWarnings.set(findingId, { isError: true, message: `Sua IA não funcionou: ${msg}` });
       }
       renderStage();
     },
@@ -270,7 +309,7 @@ async function triggerScan() {
     state.initialSessionScore = report.score.overall;
     state.scrubberIdx = null;
     state.activeNav = "overview";
-    state.selectedFindingId = report.findings[0]?.id || null;
+    state.selectedFindingId = null;
     state.explorer.selectedFile = report.filesIndex[0]?.file || null;
     state.simulatedFixed.clear();
     state.remediationCache.clear();
@@ -295,7 +334,7 @@ function getPaletteHandlers() {
     onRunSelf: () => { state.mode = "self"; void triggerScan(); },
     onLoadHistory: (scanId) => void loadHistorySession(scanId),
     onOpenGlossary: () => { populateGlossaryModal(refs.glossaryList); refs.glossaryModal.classList.remove("hidden"); },
-    onToggleTheme: () => applyTheme(state.theme === "dark" ? "light" : "dark"),
+    onToggleTheme: openThemeStudio,
     onOpenAi: () => openAiConfigModal(refs.aiModal),
     onSelectNav: (id) => { state.activeNav = id; renderAll(); },
     onOpenFile: (file) => { state.explorer.selectedFile = file; state.activeNav = "explorer"; renderAll(); },
@@ -324,33 +363,37 @@ function bindGlobalListeners() {
   });
 
   document.getElementById("btn-header-ai")?.addEventListener("click", () => openAiConfigModal(refs.aiModal));
-  document.getElementById("btn-ai-ping")?.addEventListener("click", () => void handleAiPingClick());
+  document.getElementById("btn-ai-ping")?.addEventListener("click", () => void handleAiPingClick(refs.headerAiLabel));
   document.getElementById("btn-open-glossary")?.addEventListener("click", () => {
     populateGlossaryModal(refs.glossaryList);
     refs.glossaryModal.classList.remove("hidden");
   });
   document.getElementById("btn-glossary-close")?.addEventListener("click", () => refs.glossaryModal.classList.add("hidden"));
-  document.getElementById("btn-theme-toggle")?.addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
+  document.getElementById("btn-theme-toggle")?.addEventListener("click", openThemeStudio);
+  document.getElementById("btn-theme-close")?.addEventListener("click", () => refs.themeModal?.classList.add("hidden"));
   document.getElementById("btn-palette-trigger")?.addEventListener("click", openPalette);
   document.getElementById("btn-ai-close")?.addEventListener("click", () => refs.aiModal.classList.add("hidden"));
+  bindAiModalInteractiveControls();
 
   refs.aiForm.addEventListener("submit", (ev) =>
-    handleAiConfigSubmit(ev, refs.aiModal, refs.headerAiLabel, () => { if (!state.report) renderStage(); })
+    handleAiConfigSubmit(ev, refs.aiModal, refs.headerAiLabel, (health) => {
+      state.hasAiConfigured = Boolean(loadAiConfig());
+      if (health === "ok") state.aiWarnings.clear();
+      renderStage();
+    })
   );
   refs.paletteInput.addEventListener("input", () => {
     renderCommandPalette(refs.paletteList, refs.paletteInput.value, getPaletteHandlers(), () => refs.paletteModal.classList.add("hidden"));
   });
 
-  [refs.paletteModal, refs.aiModal, refs.glossaryModal, refs.folderModal].forEach((modal) => {
+  const allModals = [refs.paletteModal, refs.aiModal, refs.glossaryModal, refs.folderModal, refs.themeModal];
+  allModals.forEach((modal) => {
     modal?.addEventListener("click", (ev) => { if (ev.target === modal) modal.classList.add("hidden"); });
   });
 
   document.addEventListener("keydown", (ev) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") { ev.preventDefault(); openPalette(); return; }
-    if (ev.key === "Escape") {
-      [refs.aiModal, refs.paletteModal, refs.glossaryModal, refs.folderModal].forEach((m) => m?.classList.add("hidden"));
-      return;
-    }
+    if (ev.key === "Escape") { allModals.forEach((m) => m?.classList.add("hidden")); return; }
     if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "")) return;
 
     if (ev.key.toLowerCase() === "m") {

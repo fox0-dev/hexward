@@ -88,18 +88,20 @@ export function createScoreGauge(score, grade) {
   );
 }
 
-export function createRadarChart(scores) {
+export function createRadarChart(scores, compact = false) {
   const axes = [
     { label: "SAST", val: scores.security },
-    { label: "Segredos", val: scores.secrets },
-    { label: "Arquitetura", val: scores.architecture },
-    { label: "Deps OSV", val: scores.dependencies },
+    { label: "Keys", val: scores.secrets },
+    { label: "Arq", val: scores.architecture },
+    { label: "Deps", val: scores.dependencies },
     { label: "Geral", val: scores.overall },
   ];
 
-  const cx = 130;
-  const cy = 102;
-  const maxR = 68;
+  const svgW = compact ? 168 : 260;
+  const svgH = compact ? 128 : 204;
+  const cx = svgW / 2;
+  const cy = svgH / 2 + 2;
+  const maxR = compact ? 42 : 68;
 
   const pt = (idx, ratio) => {
     const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / axes.length;
@@ -176,14 +178,14 @@ export function createRadarChart(scores) {
     { className: "radar-wrap" },
     svgEl(
       "svg",
-      { width: "260", height: "204", viewBox: "0 0 260 204" },
+      { width: String(svgW), height: String(svgH), viewBox: `0 0 ${svgW} ${svgH}` },
       ...rings,
       ...spokes,
-      sweepWedge,
+      compact ? null : sweepWedge,
       svgEl("polygon", {
         points: polyPoints,
-        fill: "rgba(59,130,246,0.22)",
-        stroke: "#3b82f6",
+        fill: "rgba(99,102,241,0.22)",
+        stroke: "var(--accent, #6366f1)",
         "stroke-width": "2",
       }),
       ...dots,
@@ -224,7 +226,7 @@ export function createLanguageBar(languagesMap) {
   );
 }
 
-export function createHotspotTreemap(filesIndex, onOpenFile) {
+export function createHotspotTreemap(filesIndex, onOpenFile, isSimple = false) {
   const items = (filesIndex || [])
     .filter((f) => f.lines > 0)
     .sort((a, b) => b.lines - a.lines)
@@ -234,50 +236,37 @@ export function createHotspotTreemap(filesIndex, onOpenFile) {
     return el("div", { className: "empty-placeholder" }, "Nenhum arquivo indexado.");
   }
 
-  const cols = items.length === 1 ? 1 : 2;
-  const cellW = 224;
-  const cellH = 56;
-  const gap = 8;
-  const rowsCount = Math.ceil(items.length / cols);
-  const svgW = cols * cellW + (cols - 1) * gap;
-  const svgH = rowsCount * cellH + (rowsCount - 1) * gap;
-
-  const tiles = items.map((item, idx) => {
-    const col = idx % cols;
-    const row = Math.floor(idx / cols);
-    const x = col * (cellW + gap);
-    const y = row * (cellH + gap);
-
-    let fill = "var(--bg-elevated)";
-    let border = "var(--border-strong)";
+  const tiles = items.map((item) => {
+    let sevClass = "badge-ok";
+    let sevText = isSimple ? "Limpo" : "OK";
     if (item.highestSeverity === "critical" || item.highestSeverity === "high") {
-      fill = "var(--sev-critical-bg)";
-      border = "var(--sev-critical)";
+      sevClass = "badge-critical";
+      sevText = `${item.findingsCount} alerta(s)`;
     } else if (item.findingsCount > 0 || item.maxComplexity > 18) {
-      fill = "var(--sev-medium-bg)";
-      border = "var(--sev-medium)";
-    } else {
-      fill = "var(--ok-bg)";
-      border = "var(--ok)";
+      sevClass = "badge-medium";
+      sevText = `${item.findingsCount} alerta(s)`;
     }
 
-    const shortName = item.file.length > 26 ? `...${item.file.slice(-24)}` : item.file;
-    return svgEl(
-      "g",
-      { class: "treemap-rect", onClick: () => onOpenFile(item.file) },
-      svgEl("rect", { x: String(x), y: String(y), width: String(cellW), height: String(cellH), rx: "6", fill, stroke: border, "stroke-width": "1.2" }),
-      svgEl("text", { x: String(x + 11), y: String(y + 22), fill: "var(--text-primary)", "font-size": "12", "font-family": "ui-monospace, monospace", "font-weight": "600" }, shortName),
-      svgEl(
-        "text",
-        { x: String(x + 11), y: String(y + 41), fill: "var(--text-secondary)", "font-size": "11", "font-family": "ui-monospace, monospace" },
-        `${item.lines} loc · cc:${item.maxComplexity} · ${item.findingsCount} alerta(s)`
-      )
+    const metaLabel = isSimple
+      ? `${item.lines} linhas · ${item.language}`
+      : `${item.lines} LOC · CC:${item.maxComplexity} · ${item.language}`;
+
+    return el(
+      "button",
+      {
+        type: "button",
+        className: "file-map-tile",
+        onClick: () => onOpenFile(item.file),
+      },
+      el(
+        "div",
+        { className: "tag-row" },
+        el("strong", { className: "mono" }, item.file),
+        el("span", { className: `badge-sev ${sevClass}` }, sevText)
+      ),
+      el("span", { className: "mono text-muted" }, metaLabel)
     );
   });
 
-  return el(
-    "div",
-    { className: "treemap-wrap" },
-    svgEl("svg", { width: "100%", viewBox: `0 0 ${svgW} ${svgH}` }, ...tiles)
-  );
+  return el("div", { className: "file-map-grid" }, ...tiles);
 }

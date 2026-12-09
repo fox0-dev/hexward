@@ -113,7 +113,7 @@ export function renderArchitectureView(container, report, langMode, onOpenFile, 
       ),
       el("span", { className: "code-pill" }, `${report.hotspots.length} módulos`)
     ),
-    createHotspotTreemap(report.filesIndex, (file) => onOpenFile(file))
+    createHotspotTreemap(report.filesIndex, (file) => onOpenFile(file), isSimple)
   );
 
   const hotspotRows = report.hotspots.map((h) =>

@@ -85,7 +85,14 @@ export async function renderCodeExplorerView(container, report, explorerState, c
       el(
         "div",
         { className: "tag-row" },
-        el("span", { className: "mono" }, payload.file),
+        el(
+          "div",
+          { className: "toolbar-row" },
+          callbacks.onBackUnified
+            ? el("button", { type: "button", className: "btn btn-secondary btn-sm", onClick: callbacks.onBackUnified }, "<- Fila 4-em-1")
+            : null,
+          el("span", { className: "mono" }, payload.file)
+        ),
         el(
           "div",
           { className: "tag-cluster" },

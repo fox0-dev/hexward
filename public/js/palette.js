@@ -36,74 +36,9 @@ export function renderCommandPalette(listContainer, query, actions, onClose) {
   }
 }
 
-export function renderFloatingDock(dockEl, state, handlers) {
+export function renderFloatingDock(dockEl) {
   clearNode(dockEl);
-  if (!state.report) {
-    dockEl.classList.add("hidden");
-    return;
-  }
-
-  const isSimple = state.langMode === "simple";
-  dockEl.classList.remove("hidden");
-  const routesCount = state.report.surface?.endpoints?.length || 0;
-
-  const items = [
-    {
-      id: "overview",
-      label: isSimple ? "Painel 4-em-1" : "Triage 4-em-1",
-      ic: "spark",
-      pill: `${state.report.score.overall} ${state.report.score.grade}`,
-    },
-    {
-      id: "architecture",
-      label: isSimple ? "Rotas & Estrutura" : "Superfície & Ciclos",
-      ic: "layers",
-      pill: String(routesCount),
-    },
-    {
-      id: "dependencies",
-      label: isSimple ? "Bibliotecas" : "Pacotes OSV",
-      ic: "package",
-      pill: String(state.report.packages.length),
-    },
-    {
-      id: "explorer",
-      label: isSimple ? "Arquivos" : "Código",
-      ic: "code",
-      pill: String(state.report.filesIndex.length),
-    },
-  ];
-
-  for (const item of items) {
-    dockEl.appendChild(
-      el(
-        "button",
-        {
-          type: "button",
-          className: `dock-btn${state.activeNav === item.id ? " active" : ""}`,
-          onClick: () => handlers.onSelectNav(item.id),
-        },
-        icon(item.ic, 15),
-        el("span", {}, item.label),
-        el("span", { className: "dock-pill" }, item.pill)
-      )
-    );
-  }
-
-  dockEl.appendChild(el("div", { className: "dock-sep" }));
-  dockEl.appendChild(
-    el(
-      "button",
-      {
-        type: "button",
-        className: "dock-btn",
-        title: "Voltar à Tela de Apresentação Inicial",
-        onClick: handlers.onResetHome,
-      },
-      icon("search", 15),
-      el("span", {}, "Início")
-    )
-  );
+  dockEl.classList.add("hidden");
 }
 
 export function createPaletteActions(state, handlers) {

@@ -44,8 +44,9 @@ test("API HTTP v2.0 aplica CSP estrito, bloqueia pasta fantasma/CSRF e exporta C
       body: JSON.stringify({}),
     });
     assert.equal(pingRes.status, 200);
-    const pingJson = (await pingRes.json()) as { ok: boolean };
-    assert.equal(pingJson.ok, true);
+    const pingJson = (await pingRes.json()) as { ok: boolean; message: string };
+    assert.equal(pingJson.ok, false, "Sem IA configurada deve alertar claramente que a IA nao esta ativa");
+    assert.ok(pingJson.message.includes("Nenhuma IA"));
 
     const scanRes = await fetch(`${base}/api/scan`, {
       method: "POST",
