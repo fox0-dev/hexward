@@ -1,7 +1,16 @@
 const AI_STORAGE_KEY = "hexward_ai_config_v1";
-const THEME_KEY = "hexward_theme_v1";
-const LANG_MODE_KEY = "hexward_lang_mode_v2";
-const TRIAGE_KEY = "hexward_triage_v1";
+const IGNORED_STORAGE_KEY = "hexward_ignored_v2";
+
+async function postJson(url, payload) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {}),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Falha na requisição ao servidor.");
+  return data;
+}
 
 export async function fetchServerMeta() {
   const res = await fetch("/api/meta");
@@ -37,59 +46,24 @@ export async function fetchFileSource(scanId, relFile) {
   return data;
 }
 
-export async function runScanApi(payload) {
-  const res = await fetch("/api/scan", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Falha ao executar varredura.");
-  return data;
+export function runScanApi(payload) {
+  return postJson("/api/scan", payload);
 }
 
-export async function requestRemediationApi(scanId, findingId, aiConfig) {
-  const res = await fetch("/api/remediate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ scanId, findingId, aiConfig }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Falha ao gerar sugestão de correção.");
-  return data;
+export function requestRemediationApi(scanId, findingId, aiConfig) {
+  return postJson("/api/remediate", { scanId, findingId, aiConfig });
 }
 
-export async function applyVerifiedPatchApi(scanId, findingId, customDiff, offline) {
-  const res = await fetch("/api/patch/apply", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ scanId, findingId, customDiff, offline }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Não foi possível aplicar o patch.");
-  return data;
+export function applyVerifiedPatchApi(scanId, findingId, customDiff, offline) {
+  return postJson("/api/patch/apply", { scanId, findingId, customDiff, offline });
 }
 
-export async function rollbackPatchApi(scanId, offline) {
-  const res = await fetch("/api/patch/rollback", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ scanId, offline }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Falha ao desfazer alteração.");
-  return data;
+export function rollbackPatchApi(scanId, offline) {
+  return postJson("/api/patch/rollback", { scanId, offline });
 }
 
-export async function installPreCommitApi(scanId) {
-  const res = await fetch("/api/guard/precommit", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ scanId }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Não foi possível instalar o hook.");
-  return data;
+export function installPreCommitApi(scanId) {
+  return postJson("/api/guard/precommit", { scanId });
 }
 
 export async function pingAiProviderApi(aiConfig) {
@@ -99,6 +73,43 @@ export async function pingAiProviderApi(aiConfig) {
     body: JSON.stringify({ aiConfig }),
   });
   return res.json();
+}
+
+export function readStoredPrefs() {
+  const prefs = { theme: "dark", lang: "simple", motion: "full" };
+  try {
+    prefs.theme = localStorage.getItem("hw-theme") || prefs.theme;
+    prefs.lang = localStorage.getItem("hw-lang") || prefs.lang;
+    prefs.motion = localStorage.getItem("hw-motion") || prefs.motion;
+  } catch {
+    /* armazenamento bloqueado */
+  }
+  try {
+    const raw = JSON.parse(window.name || "{}");
+    if (raw && raw.hwPrefs) {
+      prefs.theme = raw.hwPrefs.theme || prefs.theme;
+      prefs.lang = raw.hwPrefs.lang || prefs.lang;
+      prefs.motion = raw.hwPrefs.motion || prefs.motion;
+    }
+  } catch {
+    /* window.name livre */
+  }
+  return prefs;
+}
+
+export function writeStoredPrefs(prefs) {
+  try {
+    localStorage.setItem("hw-theme", prefs.theme);
+    localStorage.setItem("hw-lang", prefs.lang);
+    localStorage.setItem("hw-motion", prefs.motion);
+  } catch {
+    /* ignora */
+  }
+  try {
+    window.name = JSON.stringify({ hwPrefs: prefs });
+  } catch {
+    /* ignora */
+  }
 }
 
 export function loadAiConfig() {
@@ -120,34 +131,21 @@ export function saveAiConfig(config) {
   sessionStorage.setItem(AI_STORAGE_KEY, JSON.stringify(config));
 }
 
-export function loadTheme() {
-  return localStorage.getItem(THEME_KEY) || "dark";
-}
-
-export function saveTheme(theme) {
-  localStorage.setItem(THEME_KEY, theme);
-}
-
-export function loadLangMode() {
-  const v = localStorage.getItem(LANG_MODE_KEY);
-  return v === "engineer" ? "engineer" : "simple";
-}
-
-export function saveLangMode(mode) {
-  localStorage.setItem(LANG_MODE_KEY, mode === "engineer" ? "engineer" : "simple");
-}
-
-export function loadTriageMap() {
+export function loadIgnoredSet(targetKey) {
   try {
-    return JSON.parse(localStorage.getItem(TRIAGE_KEY) || "{}");
+    const all = JSON.parse(localStorage.getItem(IGNORED_STORAGE_KEY) || "{}");
+    return new Set(Array.isArray(all[targetKey]) ? all[targetKey] : []);
   } catch {
-    return {};
+    return new Set();
   }
 }
 
-export function saveTriageStatus(findingId, status) {
-  const map = loadTriageMap();
-  if (status === "open") delete map[findingId];
-  else map[findingId] = status;
-  localStorage.setItem(TRIAGE_KEY, JSON.stringify(map));
+export function saveIgnoredSet(targetKey, idSet) {
+  try {
+    const all = JSON.parse(localStorage.getItem(IGNORED_STORAGE_KEY) || "{}");
+    all[targetKey] = [...idSet];
+    localStorage.setItem(IGNORED_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    /* ignora */
+  }
 }

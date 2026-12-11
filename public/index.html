@@ -1,191 +1,92 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR" data-theme="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HEXWARD 2.0 · Engenharia AppSec, IA &amp; Auto-Cura em Tempo Real</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="/css/tokens.css">
-  <link rel="stylesheet" href="/css/workbench.css">
-  <link rel="stylesheet" href="/css/overview.css">
-  <link rel="stylesheet" href="/css/views.css">
-  <link rel="stylesheet" href="/css/effects.css">
-  <link rel="stylesheet" href="/css/v2-welcome.css">
-  <link rel="stylesheet" href="/css/v2-unified.css">
-  <link rel="stylesheet" href="/css/themes.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0d12">
+<title>HexWard — Selecionar projeto</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/views.css">
+<link rel="stylesheet" href="/css/overlays.css">
+<link rel="stylesheet" href="/css/home.css">
 </head>
 <body>
-  <div class="spotlight-shell">
-    <header class="glass-topbar">
-      <div class="topbar-left">
-        <button type="button" class="brand-home-btn" id="brand-home-trigger" title="Ir para a Tela de Início">
-          <span id="brand-logo-slot"></span>
-        </button>
-        <span class="brand-ver" id="brand-version">v2.0.0</span>
-        <button type="button" class="sentinel-pill hidden" id="btn-sentinel-toggle" title="Modo Sentinela Ao Vivo: monitora Ctrl+S no seu editor em tempo real">
-          <span class="sentinel-dot" id="sentinel-dot"></span>
-          <span id="sentinel-label">Sentinela Ao Vivo</span>
-        </button>
-      </div>
+<div class="scan-line home-scan-line" aria-hidden="true"><span></span></div>
+<section class="home-screen" id="home-screen"></section>
 
-      <div class="topbar-center hidden" id="active-project-bar">
-        <span class="active-project-dot"></span>
-        <span class="active-project-name" id="active-project-label">-</span>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-new-scan">Trocar Projeto</button>
-      </div>
+<div class="app" id="app-shell" hidden>
+  <aside class="rail" aria-label="Navegação principal">
+    <button class="brand" data-action="project" aria-label="HexWard — Trocar projeto" title="Tela inicial / Trocar projeto">
+      <svg viewBox="0 0 32 32" width="28" height="28" fill="none" aria-hidden="true">
+        <path d="M16 2.6 27.6 9.3v13.4L16 29.4 4.4 22.7V9.3L16 2.6Z" stroke="url(#hwg)" stroke-width="1.5"/>
+        <path d="M11.7 10.7v10.6M20.3 10.7v10.6M11.7 16h8.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <defs><linearGradient id="hwg" x1="4" y1="2" x2="28" y2="30"><stop stop-color="#9b8cff"/><stop offset="1" stop-color="#5b4bff"/></linearGradient></defs>
+      </svg>
+    </button>
+
+    <nav class="rail-nav">
+      <button class="rail-item is-active" data-action="nav" data-view="overview">
+        <span data-icon="grid"></span><span>Visão geral</span>
+      </button>
+      <button class="rail-item" data-action="nav" data-view="findings">
+        <span data-icon="alert"></span><span>Apontamentos</span>
+        <b class="rail-badge" id="rail-count">0</b>
+      </button>
+      <button class="rail-item" data-action="nav" data-view="files">
+        <span data-icon="file"></span><span>Arquivos</span>
+      </button>
+      <button class="rail-item" data-action="nav" data-view="reports">
+        <span data-icon="download"></span><span>Relatórios</span>
+      </button>
+    </nav>
+
+    <div class="rail-bottom">
+      <button class="rail-item" data-action="settings">
+        <span data-icon="settings"></span><span>Ajustes</span>
+      </button>
+    </div>
+  </aside>
+
+  <div class="shell">
+    <header class="topbar">
+      <button class="project-btn" data-action="project" title="Voltar à tela principal / Trocar projeto">
+        <span class="project-mark" data-icon="folder"></span>
+        <span class="project-name" id="project-name">projeto</span>
+        <span class="branch"><span data-icon="branch"></span><span id="project-branch">main</span></span>
+        <span class="chev" data-icon="chevron-down"></span>
+      </button>
 
       <div class="topbar-right">
-        <div class="lang-segmented" role="group" aria-label="Escolha o nível de linguagem">
-          <button type="button" class="lang-seg-btn active" id="btn-lang-simple" title="Explicações claras sem jargões (Atalho: tecla M)">
-            Simples
-          </button>
-          <button type="button" class="lang-seg-btn" id="btn-lang-eng" title="Exibe AST Taint, CWE/OWASP, Blast Radius e CycloneDX (Atalho: tecla M)">
-            Engenheiro
-          </button>
-        </div>
-
-        <button type="button" class="btn btn-ai btn-sm" id="btn-header-ai" title="Configurar e testar IA (Ollama, OpenAI, Groq, OpenRouter ou Gemini)">
-          <span class="ai-status-dot unconfigured"></span>
-          <span id="header-ai-label">Configurar IA</span>
+        <button class="live" id="sentinel-btn" data-action="toggle-sentinel" title="Monitoramento automático ao salvar arquivos">
+          <i></i><span id="sentinel-label">Sentinela ativa</span>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-theme-toggle" title="Escolher tema visual do HexWard">
-          <span class="theme-dot-mini theme-orb t-dark" id="header-theme-orb"></span>
-          <span id="theme-btn-label">Temas</span>
+        <span class="last-scan" id="last-scan">agora</span>
+        <button class="icon-btn" data-action="palette" title="Comandos (Ctrl+K)" aria-label="Abrir comandos">
+          <span data-icon="search"></span><kbd>Ctrl K</kbd>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-open-glossary">
-          <span>Glossário</span>
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-palette-trigger" title="Paleta rápida de comandos">
-          <kbd>Ctrl+K</kbd>
+        <button class="btn primary" id="scan-btn" data-action="scan">
+          <span data-icon="refresh"></span><span>Nova varredura</span>
         </button>
       </div>
     </header>
+    <div class="scan-line" id="scan-line" aria-hidden="true"><span></span></div>
 
-    <div id="scan-progress" class="scan-progress-line hidden"></div>
-    <div id="scan-telemetry" class="scan-telemetry-bar hidden"></div>
-
-    <main class="spotlight-main" id="main-scroll">
-      <div class="stage-container">
-        <div id="alert-strip" class="alert-strip hidden" role="alert"></div>
-        <div id="context-guide-slot"></div>
-        <div id="workspace-stage"></div>
-      </div>
+    <main class="content" id="content">
+      <section class="view" data-view-panel="overview"></section>
+      <section class="view" data-view-panel="findings" hidden></section>
+      <section class="view" data-view-panel="files" hidden></section>
+      <section class="view" data-view-panel="reports" hidden></section>
     </main>
-
-    <nav id="floating-dock" class="floating-dock hidden" aria-label="Navegação complementar"></nav>
   </div>
+</div>
 
-  <div id="tour-dock" class="tour-dock hidden" role="region" aria-label="Tour interativo"></div>
+<div class="drawer-scrim" id="drawer-scrim" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden></aside>
+<div class="modal-root" id="modal-root" hidden></div>
+<div class="palette-root" id="palette-root" hidden></div>
+<div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
-  <div id="folder-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="folder-dialog-title">
-    <div class="modal-dialog">
-      <div class="pane-toolbar">
-        <div class="tag-row">
-          <strong id="folder-dialog-title">Escolher Pasta do Projeto no Computador</strong>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-folder-close">Fechar</button>
-        </div>
-      </div>
-      <div id="folder-picker-body" class="folder-picker-body"></div>
-    </div>
-  </div>
-
-  <div id="palette-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Paleta de comandos">
-    <div class="modal-dialog">
-      <input
-        type="search"
-        id="palette-input"
-        class="palette-input"
-        placeholder="Digite um comando, tema ou nome de arquivo..."
-        autocomplete="off"
-      >
-      <div id="palette-list" class="palette-list"></div>
-    </div>
-  </div>
-
-  <div id="glossary-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="glossary-title">
-    <div class="modal-dialog">
-      <div class="pane-toolbar">
-        <div class="tag-row">
-          <strong id="glossary-title">Guia Rápido &amp; Glossário Simplificado</strong>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-glossary-close">Fechar</button>
-        </div>
-      </div>
-      <div id="glossary-list" class="glossary-grid"></div>
-    </div>
-  </div>
-
-  <div id="theme-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="theme-dialog-title">
-    <div class="modal-dialog">
-      <div class="pane-toolbar">
-        <div class="tag-row">
-          <strong id="theme-dialog-title">Estúdio de Temas &amp; Atmosfera</strong>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-theme-close">Fechar</button>
-        </div>
-      </div>
-      <div id="theme-studio-grid" class="theme-studio-grid"></div>
-    </div>
-  </div>
-
-  <div id="ai-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ai-dialog-title">
-    <div class="modal-dialog">
-      <div class="pane-toolbar">
-        <div class="tag-row">
-          <strong id="ai-dialog-title">Central de IA &amp; Auto-Cura Verificada</strong>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-ai-close">Fechar</button>
-        </div>
-      </div>
-      <form id="ai-form" class="form-stack">
-        <div class="form-field">
-          <span>Escolha o Motor de Correção</span>
-          <div class="ai-provider-pills" id="ai-provider-pills">
-            <button type="button" class="ai-prov-card active" data-prov="none">Offline</button>
-            <button type="button" class="ai-prov-card" data-prov="ollama">Ollama Local</button>
-            <button type="button" class="ai-prov-card" data-prov="openai">OpenAI / Groq</button>
-            <button type="button" class="ai-prov-card" data-prov="gemini">Gemini</button>
-          </div>
-          <select id="ai-provider" class="select-ctrl hidden">
-            <option value="none">Offline</option>
-            <option value="ollama">Ollama</option>
-            <option value="openai">OpenAI</option>
-            <option value="gemini">Gemini</option>
-          </select>
-        </div>
-
-        <div id="ai-presets-wrap" class="ai-presets-bar hidden">
-          <span class="mono text-muted">Atalhos:</span>
-          <button type="button" class="chip-btn" data-preset="openai">OpenAI</button>
-          <button type="button" class="chip-btn" data-preset="groq">Groq</button>
-          <button type="button" class="chip-btn" data-preset="openrouter">OpenRouter</button>
-          <button type="button" class="chip-btn" data-preset="lmstudio">LM Studio</button>
-        </div>
-
-        <label class="form-field hidden" id="field-ai-model">
-          <span>Modelo da IA</span>
-          <input type="text" id="ai-model" class="input-ctrl" placeholder="Ex.: qwen2.5-coder:7b">
-          <small id="ollama-hint" class="mono text-ok"></small>
-        </label>
-
-        <label class="form-field hidden" id="field-ai-baseurl">
-          <span>Endpoint da API (opcional)</span>
-          <input type="text" id="ai-baseurl" class="input-ctrl" placeholder="Deixe em branco para usar o endereço oficial">
-        </label>
-
-        <label class="form-field hidden" id="field-ai-apikey">
-          <span>Chave de API (mantida apenas na memória desta aba)</span>
-          <input type="password" id="ai-apikey" class="input-ctrl" placeholder="Cole sua chave sk-... ou AIza..." autocomplete="off">
-        </label>
-
-        <div id="ai-ping-status" class="ai-modal-alert warn"></div>
-
-        <div class="tag-row">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-ai-ping">Testar Conexão</button>
-          <button type="submit" class="btn btn-primary">Salvar Configuração</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <div id="toast-stack" class="toast-stack"></div>
-  <script type="module" src="/js/app.js"></script>
+<script type="module" src="/js/app.js"></script>
 </body>
 </html>

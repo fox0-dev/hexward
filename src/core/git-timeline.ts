@@ -37,6 +37,20 @@ interface RawCommit {
   date: string;
 }
 
+export function readGitBranch(targetDir: string): string | undefined {
+  try {
+    const out = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+      cwd: targetDir,
+      encoding: "utf8",
+      timeout: 1200,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return out || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function readRecentGitCommits(targetDir: string): RawCommit[] {
   try {
     const out = execFileSync("git", ["log", "-n", "4", "--pretty=format:%H|%h|%s|%ci"], {

@@ -169,6 +169,7 @@ export interface ScanReport {
   scanId: string;
   targetName: string;
   targetPath: string;
+  gitBranch?: string;
   scannedAt: string;
   score: ScoreBreakdown;
   summary: ScanSummary;

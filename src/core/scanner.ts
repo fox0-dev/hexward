@@ -10,7 +10,7 @@ import { analyzeSurfaceAndCycles } from "../analyzers/surface";
 import { Category, FileTreeEntry, Finding, ScanOptions, ScanReport, Severity } from "../types";
 import { collectProjectFiles, ScannedFile } from "../utils/fs-walk";
 import { enrichFindingsForV2 } from "./enricher";
-import { buildSecurityTimeline } from "./git-timeline";
+import { buildSecurityTimeline, readGitBranch } from "./git-timeline";
 import { calculateScore } from "./scoring";
 
 const SEVERITY_ORDER: Record<Severity, number> = {
@@ -134,11 +134,13 @@ export async function runProjectScanWithSources(options: ScanOptions): Promise<D
 
   const score = calculateScore(allFindings);
   const timeline = buildSecurityTimeline(resolvedPath, score);
+  const gitBranch = readGitBranch(resolvedPath);
 
   const report: ScanReport = {
     scanId: crypto.randomUUID(),
     targetName,
     targetPath: resolvedPath,
+    gitBranch,
     scannedAt: new Date().toISOString(),
     score,
     summary: {
